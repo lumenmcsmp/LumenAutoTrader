@@ -189,7 +189,7 @@ public final class AutoTrader implements ModInitializer {
             Path tmp = dataFile.resolveSibling(dataFile.getFileName() + ".tmp");
             Files.writeString(tmp, store.toJson());
             Files.move(tmp, dataFile, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("Could not save {}", dataFile, e);
         }
     }
@@ -327,6 +327,7 @@ public final class AutoTrader implements ModInitializer {
         t.owner = old != null && old.owner != null ? old.owner : p.getUUID().toString();
         t.ownerName = old != null && old.ownerName != null ? old.ownerName : p.getGameProfile().name();
         t.filter = old == null ? null : old.filter;
+        if (old != null) { t.intervalSeconds = old.intervalSeconds; t.tradesPerCycle = old.tradesPerCycle; }
         t.on = false;
         t.status = Trader.Status.OFF;
         store.put(t);

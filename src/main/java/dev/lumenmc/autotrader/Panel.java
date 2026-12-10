@@ -64,7 +64,8 @@ public final class Panel {
                 case ActionPayload.TOGGLE -> AutoTrader.setOn(p, level, t, !t.on);
                 case ActionPayload.TRADE -> AutoTrader.applyTrade(level, t, a.integer());
                 case ActionPayload.INTERVAL -> {
-                    t.intervalSeconds = Math.max(0, Math.min(3600, a.decimal()));
+                    double d = a.decimal();
+                    t.intervalSeconds = Double.isNaN(d) ? 0 : Math.max(0, Math.min(3600, d));
                     AutoTrader.save();
                 }
                 case ActionPayload.TRADES -> {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+- Fix: a panel packet with a NaN interval could make every later save fail; it is now ignored, and saving no longer throws on bad values.
+- Linking a lectern again keeps its interval and trades-per-cycle settings.
+
 ## 1.1.0
 - Optional LumenUI panel (client side, LumenUI 0.4.0+): power, interval, trades per cycle, offer choice with icons, unlink. Opens on a plain right click on the lectern or with `/autotrader panel`; clients without LumenUI keep the action bar and commands.
 - New packets `panel_v1` and `action_v1`; the server re-checks owner and distance on every action.
