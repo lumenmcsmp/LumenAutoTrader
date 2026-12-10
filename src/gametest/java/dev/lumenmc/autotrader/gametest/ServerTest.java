@@ -274,6 +274,41 @@ public class ServerTest implements ModInitializer {
             v.getOffers().remove(0);
         });
 
+        // --- panel actions (what the LumenUI client sends) -----------------------------------------------------------------
+        at(70, () -> {
+            var pos = LECTERN;
+            lei.setPos(6.5, -60, 7.5);
+            other.setPos(6.5, -60, 7.5);
+            lei.setShiftKeyDown(false);
+            boolean was = t.on;
+            dev.lumenmc.autotrader.Panel.handle(other, new dev.lumenmc.autotrader.net.ActionPayload(OW, pos, dev.lumenmc.autotrader.net.ActionPayload.TOGGLE, 0, 0));
+            check(t.on == was, "panel: another player cannot toggle");
+            dev.lumenmc.autotrader.Panel.handle(lei, new dev.lumenmc.autotrader.net.ActionPayload(OW, pos, dev.lumenmc.autotrader.net.ActionPayload.TOGGLE, 0, 0));
+            check(t.on != was, "panel: owner toggles");
+            dev.lumenmc.autotrader.Panel.handle(lei, new dev.lumenmc.autotrader.net.ActionPayload(OW, pos, dev.lumenmc.autotrader.net.ActionPayload.TOGGLE, 0, 0));
+            check(t.on == was, "panel: toggles back");
+            dev.lumenmc.autotrader.Panel.handle(lei, new dev.lumenmc.autotrader.net.ActionPayload(OW, pos, dev.lumenmc.autotrader.net.ActionPayload.TRADE, 0, 3));
+            check(t.tradeIndex != null && t.tradeIndex == 2, "panel: picks offer 3");
+            dev.lumenmc.autotrader.Panel.handle(lei, new dev.lumenmc.autotrader.net.ActionPayload(OW, pos, dev.lumenmc.autotrader.net.ActionPayload.TRADE, 0, 0));
+            check(t.tradeIndex == null, "panel: back to any offer");
+            dev.lumenmc.autotrader.Panel.handle(lei, new dev.lumenmc.autotrader.net.ActionPayload(OW, pos, dev.lumenmc.autotrader.net.ActionPayload.INTERVAL, 5.0, 0));
+            dev.lumenmc.autotrader.Panel.handle(lei, new dev.lumenmc.autotrader.net.ActionPayload(OW, pos, dev.lumenmc.autotrader.net.ActionPayload.TRADES, 0, 8));
+            check(t.intervalSeconds == 5.0 && t.tradesPerCycle == 8, "panel: speed settings saved");
+            dev.lumenmc.autotrader.Panel.handle(lei, new dev.lumenmc.autotrader.net.ActionPayload(OW, pos.offset(40, 0, 0), dev.lumenmc.autotrader.net.ActionPayload.TOGGLE, 0, 0));
+            check(t.on == was, "panel: an unknown lectern is ignored");
+            t.intervalSeconds = 0;
+            t.tradesPerCycle = 0;
+            t.on = false;
+            // the state packet survives the wire
+            var payload = dev.lumenmc.autotrader.Panel.buildForTest(lei, level, t);
+            var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), server.registryAccess());
+            dev.lumenmc.autotrader.net.PanelPayload.CODEC.encode(buf, payload);
+            var back = dev.lumenmc.autotrader.net.PanelPayload.CODEC.decode(buf);
+            check(back.offers().size() == 3 && back.pos().equals(LECTERN) && back.canManage() && back.villagerFound(), "panel packet round-trips (" + back.offers().size() + " offers)");
+            check(back.offers().get(0).costA().is(Items.WHEAT) && back.offers().get(0).costA().getCount() == 20 && back.offers().get(2).result().is(Items.BOOK), "offers keep their items");
+            check(back.tradesEff() == 4 && back.maxTrades() == 64 && back.chosen() == -1 && back.filter() == null, "settings and 'no choice' survive");
+        });
+
         // --- output full ---------------------------------------------------------------------------------------
         at(67, () -> {
             clear(in);

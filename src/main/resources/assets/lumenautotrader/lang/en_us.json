@@ -58,5 +58,19 @@
   "lumenautotrader.trade.bad": "Offer %d does not exist (the villager has %d).",
   "lumenautotrader.trade.set": "Now it only does: %s",
   "lumenautotrader.set.interval": "It now works every %.2f seconds.",
-  "lumenautotrader.set.trades": "It now does up to %d trades per cycle."
+  "lumenautotrader.set.trades": "It now does up to %d trades per cycle.",
+  "lumenautotrader.panel.title": "Auto-trader",
+  "lumenautotrader.panel.power": "Power: %s",
+  "lumenautotrader.panel.every": "Every %s s (%s)",
+  "lumenautotrader.panel.per": "%s per cycle (%s)",
+  "lumenautotrader.panel.own": "yours",
+  "lumenautotrader.panel.default": "default",
+  "lumenautotrader.panel.any": "Any offer",
+  "lumenautotrader.panel.offers": "Offer to do:",
+  "lumenautotrader.panel.status": "Status: %s",
+  "lumenautotrader.panel.owner": "Owner: %s | trades done: %d",
+  "lumenautotrader.panel.refresh": "Refresh",
+  "lumenautotrader.panel.remove": "Remove",
+  "lumenautotrader.panel.remove_confirm": "Unlink this lectern? The chests and the villager are not touched.",
+  "lumenautotrader.panel.missing": "Your client does not have LumenUI, so there is no panel. Use the commands."
 }

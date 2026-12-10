@@ -58,5 +58,19 @@
   "lumenautotrader.trade.bad": "La oferta %d no existe (el aldeano tiene %d).",
   "lumenautotrader.trade.set": "Ahora solo hace: %s",
   "lumenautotrader.set.interval": "Ahora trabaja cada %.2f segundos.",
-  "lumenautotrader.set.trades": "Ahora hace hasta %d trades por ciclo."
+  "lumenautotrader.set.trades": "Ahora hace hasta %d trades por ciclo.",
+  "lumenautotrader.panel.title": "Auto-trader",
+  "lumenautotrader.panel.power": "Encendido: %s",
+  "lumenautotrader.panel.every": "Cada %s s (%s)",
+  "lumenautotrader.panel.per": "%s por ciclo (%s)",
+  "lumenautotrader.panel.own": "tuyo",
+  "lumenautotrader.panel.default": "por defecto",
+  "lumenautotrader.panel.any": "Cualquier oferta",
+  "lumenautotrader.panel.offers": "Oferta a hacer:",
+  "lumenautotrader.panel.status": "Estado: %s",
+  "lumenautotrader.panel.owner": "Dueño: %s | trades hechos: %d",
+  "lumenautotrader.panel.refresh": "Actualizar",
+  "lumenautotrader.panel.remove": "Quitar",
+  "lumenautotrader.panel.remove_confirm": "¿Desvincular este atril? Los cofres y el aldeano no se tocan.",
+  "lumenautotrader.panel.missing": "Tu cliente no tiene LumenUI, así que no hay panel. Usá los comandos."
 }

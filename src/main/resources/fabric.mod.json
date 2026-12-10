@@ -3,7 +3,7 @@
   "id": "lumenautotrader",
   "version": "${version}",
   "name": "LumenAutoTrader",
-  "description": "Turn a vanilla lectern into an automatic trader: link an input chest, an output chest and a villager, right click to switch on or off. Server-side only.\n\nReport issues to: https://github.com/lumenmcsmp/LumenAutoTrader/issues",
+  "description": "Turn a vanilla lectern into an automatic trader: link an input chest, an output chest and a villager, sneak + right click with an emerald block to switch it on or off. Works server-side; optional LumenUI panel on the client.\n\nReport issues to: https://github.com/lumenmcsmp/LumenAutoTrader/issues",
   "authors": [
     "LumenMC"
   ],
@@ -17,6 +17,9 @@
   "entrypoints": {
     "main": [
       "dev.lumenmc.autotrader.AutoTrader"
+    ],
+    "client": [
+      "dev.lumenmc.autotrader.client.AutoTraderClient"
     ]
   },
   "depends": {
@@ -25,5 +28,8 @@
     "java": ">=25",
     "fabric-api": "*"
   },
-  "icon": "assets/lumenautotrader/icon.png"
+  "icon": "assets/lumenautotrader/icon.png",
+  "suggests": {
+    "lumenui": ">=0.4.0"
+  }
 }

@@ -8,7 +8,11 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import dev.lumenmc.autotrader.net.ActionPayload;
+import dev.lumenmc.autotrader.net.PanelPayload;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
@@ -93,6 +97,15 @@ public final class AutoTrader implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
         ServerTickEvents.END_SERVER_TICK.register(AutoTrader::tick);
+        PayloadTypeRegistry.clientboundPlay().register(PanelPayload.TYPE, PanelPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ActionPayload.TYPE, ActionPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(ActionPayload.TYPE, (payload, ctx) -> ctx.server().execute(() -> {
+            try {
+                Panel.handle(ctx.player(), payload);
+            } catch (RuntimeException e) {
+                LOGGER.error("Panel action failed", e);
+            }
+        }));
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (level.isClientSide() || !(player instanceof ServerPlayer sp)) return InteractionResult.PASS;
             return onUseBlock(sp, (ServerLevel) level, hand, hit.getBlockPos());
@@ -187,7 +200,7 @@ public final class AutoTrader implements ModInitializer {
         return Commands.LEVEL_GAMEMASTERS.check(p.createCommandSourceStack().permissions());
     }
 
-    private static boolean canManage(ServerPlayer p, Trader t) {
+    static boolean canManage(ServerPlayer p, Trader t) {
         return isOp(p) || p.getUUID().toString().equals(t.owner);
     }
 
@@ -209,7 +222,11 @@ public final class AutoTrader implements ModInitializer {
         if (p.isSecondaryUseActive() && !holdsToggle && !p.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.SUCCESS_SERVER;
         if (!(p.isSecondaryUseActive() && holdsToggle)) {
-            // Plain click: just show what it is doing.
+            // Plain click: the LumenUI panel if the player's client has it, else what it is doing.
+            if (Panel.available(p)) {
+                Panel.open(p, level, t);
+                return InteractionResult.SUCCESS_SERVER;
+            }
             say(p, true, "lumenautotrader.info.short", Lang.tr(p.clientInformation().language(), t.on ? "lumenautotrader.word.on" : "lumenautotrader.word.off"),
                     statusText(p, t), Lang.tr(p.clientInformation().language(), "lumenautotrader.hint", itemName(config.toggleItem)));
             return InteractionResult.SUCCESS_SERVER;
@@ -329,6 +346,7 @@ public final class AutoTrader implements ModInitializer {
                         .then(Commands.argument("page", IntegerArgumentType.integer(1))
                                 .executes(ctx -> list(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "page")))))
                 .then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))
+                .then(Commands.literal("panel").executes(ctx -> panel(ctx.getSource())))
                 .then(Commands.literal("remove")
                         .then(Commands.argument("index", IntegerArgumentType.integer(1))
                                 .executes(ctx -> removeIndex(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "index"))))
@@ -468,17 +486,31 @@ public final class AutoTrader implements ModInitializer {
             src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.trade.cleared"), false);
             return Command.SINGLE_SUCCESS;
         }
-        var v = Trading.villager(src.getLevel(), t);
-        if (v == null) { src.sendFailure(Lang.msg(src, "lumenautotrader.status.villager_missing")); return 0; }
+        int r = applyTrade(src.getLevel(), t, number);
+        if (r == -1) { src.sendFailure(Lang.msg(src, "lumenautotrader.status.villager_missing")); return 0; }
+        if (r == -2) { src.sendFailure(Lang.msg(src, "lumenautotrader.trade.bad", number, Trading.villager(src.getLevel(), t).getOffers().size())); return 0; }
+        var o = Trading.villager(src.getLevel(), t).getOffers().get(number - 1);
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.trade.set", offerLine(lang(src), number, o)), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** Picks offer number (1..) of the villager, or 0 for any. Returns 0 ok, -1 villager not found, -2 no such offer. */
+    public static int applyTrade(ServerLevel level, Trader t, int number) {
+        if (number <= 0) {
+            t.tradeIndex = null; t.tradeResult = null; t.tradeCost = null;
+            save();
+            return 0;
+        }
+        var v = Trading.villager(level, t);
+        if (v == null) return -1;
         var offers = v.getOffers();
-        if (number > offers.size()) { src.sendFailure(Lang.msg(src, "lumenautotrader.trade.bad", number, offers.size())); return 0; }
+        if (number > offers.size()) return -2;
         var o = offers.get(number - 1);
         t.tradeIndex = number - 1;
         t.tradeResult = Trading.resultId(o);
         t.tradeCost = Trading.costId(o);
         save();
-        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.trade.set", offerLine(lang(src), number, o)), false);
-        return Command.SINGLE_SUCCESS;
+        return 0;
     }
 
     private static int setInterval(CommandSourceStack src, double seconds) {
@@ -498,6 +530,15 @@ public final class AutoTrader implements ModInitializer {
         save();
         int eff = config.tradesPerCycle(count);
         src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.set.trades", eff), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int panel(CommandSourceStack src) {
+        Trader t = lookedTrader(src);
+        ServerPlayer p = src.getPlayer();
+        if (t == null || p == null) { src.sendFailure(Lang.msg(src, "lumenautotrader.look.none")); return 0; }
+        if (!Panel.available(p)) { src.sendFailure(Lang.msg(src, "lumenautotrader.panel.missing")); return 0; }
+        Panel.open(p, src.getLevel(), t);
         return Command.SINGLE_SUCCESS;
     }
 

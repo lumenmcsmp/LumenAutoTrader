@@ -2,7 +2,7 @@
 
 Turn a vanilla lectern into an automatic trader. Link an **input chest**, an **output chest** and a **villager**, then sneak and right click the lectern with an emerald block to switch it on or off. It trades with the villager's real offers, so stock, demand, prices and villager levels behave like normal trading.
 
-**Server-side only.** Nobody needs to install anything on the client.
+**Server-side.** Nobody needs to install anything on the client; players with LumenUI get an optional panel.
 
 ## How to use
 1. Place a lectern, two chests (or barrels) and have a villager nearby (16 blocks by default).
@@ -16,12 +16,16 @@ By default it works every 3 seconds (up to 4 trades per cycle) and stops by itse
 
 Tip: use a villager that already has a profession and has been traded with (its job is then locked). An unemployed villager next to a lectern will take it as its workplace and become a librarian, as in vanilla.
 
+## LumenUI panel (optional)
+Players who have the [LumenUI](https://github.com/lumenmcsmp/LumenUI) mod (0.4.0+) get a panel when they right click the lectern: power switch, seconds between cycles, trades per cycle, which offer to do (with item icons), and unlink. The server checks ownership and distance on every click. Without LumenUI nothing changes: a plain click shows the status in the action bar and everything works with commands. `/autotrader panel` opens it while looking at the lectern.
+
 ## Commands
 | Command | What it does |
 |---|---|
 | `/autotrader link` / `cancel` | Start or cancel the linking steps |
 | `/autotrader list [page]` | Your auto-traders (ops see all), with a click to prepare the removal |
 | `/autotrader info` | Status of the lectern you look at |
+| `/autotrader panel` | Open the LumenUI panel (needs LumenUI on your client) |
 | `/autotrader trade [n\|any]` | List the villager's offers / do only offer n |
 | `/autotrader set interval <s\|default>` | Seconds between cycles for this lectern |
 | `/autotrader set trades <n\|default>` | Trades per cycle for this lectern |
