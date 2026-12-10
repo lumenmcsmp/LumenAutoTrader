@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "lumenautotrader",
+  "version": "${version}",
+  "name": "LumenAutoTrader",
+  "description": "Turn a vanilla lectern into an automatic trader: link an input chest, an output chest and a villager, right click to switch on or off. Server-side only.\n\nReport issues to: https://github.com/lumenmcsmp/LumenAutoTrader/issues",
+  "authors": [
+    "LumenMC"
+  ],
+  "contact": {
+    "homepage": "https://github.com/lumenmcsmp/LumenAutoTrader",
+    "sources": "https://github.com/lumenmcsmp/LumenAutoTrader",
+    "issues": "https://github.com/lumenmcsmp/LumenAutoTrader/issues"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.lumenmc.autotrader.AutoTrader"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.3-",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "icon": "assets/lumenautotrader/icon.png"
+}

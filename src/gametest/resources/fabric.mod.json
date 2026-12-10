@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "lumenautotrader-gametest",
+  "version": "1.0.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.lumenmc.autotrader.gametest.ServerTest"]
+  },
+  "depends": {"lumenautotrader": "*"}
+}

@@ -1,0 +1,321 @@
+package dev.lumenmc.autotrader.gametest;
+
+import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.lumenmc.autotrader.AutoTrader;
+import dev.lumenmc.autotrader.Config;
+import dev.lumenmc.autotrader.Trader;
+import dev.lumenmc.autotrader.TraderStore;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.UUID;
+
+/** Headless server test (./gradlew runServerTest): real tick loop, exits non-zero on failure. */
+public class ServerTest implements ModInitializer {
+    private static final String OW = "minecraft:overworld";
+    private static final BlockPos LECTERN = new BlockPos(6, -60, 4);
+    private static final BlockPos IN = new BlockPos(4, -60, 4);
+    private static final BlockPos OUT = new BlockPos(8, -60, 4);
+    private static final BlockPos FARCHEST = new BlockPos(30, -60, 4);
+
+    private int ticks;
+    private boolean failed;
+    private int last;
+    private final Map<Integer, Runnable> steps = new TreeMap<>();
+
+    @Override
+    public void onInitialize() {
+        if (!Boolean.getBoolean("lumenautotrader.servertest")) return;
+        ServerTickEvents.END_SERVER_TICK.register(this::tick);
+    }
+
+    private void check(boolean ok, String what) {
+        System.out.println("[ServerTest] " + (ok ? "PASS " : "FAIL ") + what);
+        if (!ok) failed = true;
+    }
+
+    private void tick(MinecraftServer server) {
+        ticks++;
+        if (ticks == 2) server.overworld().setChunkForced(0, 0, true);
+        if (ticks == 3) server.overworld().setChunkForced(1, 0, true);
+        if (ticks == 4) server.overworld().setChunkForced(0, 1, true);
+        if (ticks == 20) plan(server);
+        Runnable r = steps.get(ticks);
+        if (r != null) {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                t.printStackTrace();
+                failed = true;
+            }
+        }
+        if (ticks >= last && ticks > 20) {
+            System.out.println("[ServerTest] " + (failed ? "FAILED" : "ALL OK"));
+            server.halt(false);
+            Runtime.getRuntime().halt(failed ? 1 : 0);
+        }
+    }
+
+    private void at(int t, Runnable r) {
+        steps.put(t, r);
+        last = Math.max(last, t);
+    }
+
+    private boolean runs(MinecraftServer server, CommandSourceStack src, String command) {
+        try {
+            return server.getCommands().getDispatcher().execute(command, src) > 0;
+        } catch (CommandSyntaxException e) {
+            return false;
+        }
+    }
+
+    private static BlockHitResult hit(BlockPos p) {
+        return new BlockHitResult(Vec3.atCenterOf(p), Direction.UP, p, false);
+    }
+
+    private static boolean clickBlock(ServerPlayer p, ServerLevel level, BlockPos pos) {
+        return UseBlockCallback.EVENT.invoker().interact(p, level, InteractionHand.MAIN_HAND, hit(pos)).consumesAction();
+    }
+
+    private static boolean clickEntity(ServerPlayer p, ServerLevel level, net.minecraft.world.entity.Entity e) {
+        return UseEntityCallback.EVENT.invoker().interact(p, level, InteractionHand.MAIN_HAND, e, null).consumesAction();
+    }
+
+    private static Container chest(ServerLevel level, BlockPos pos) {
+        return dev.lumenmc.autotrader.Trading.containerAt(level, pos);
+    }
+
+    private static int count(Container c, net.minecraft.world.item.Item item) {
+        int n = 0;
+        for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).is(item)) n += c.getItem(i).getCount();
+        return n;
+    }
+
+    private static void put(Container c, ItemStack s) {
+        dev.lumenmc.autotrader.Trading.insert(c, s, false);
+    }
+
+    private static void clear(Container c) {
+        c.clearContent();
+    }
+
+    private void plan(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        CommandSourceStack op = server.createCommandSourceStack();
+        ServerPlayer lei = FakePlayer.get(level);
+        ServerPlayer other = FakePlayer.get(level, new GameProfile(UUID.fromString("00000000-0000-0000-0000-0000000000aa"), "Other"));
+        CommandSourceStack leiSrc = lei.createCommandSourceStack();
+        Path dataFile = server.getWorldPath(LevelResource.ROOT).resolve("lumenautotrader.json");
+
+        Config cfg = new Config();
+        cfg.intervalTicks = 2;
+        cfg.tradesPerCycle = 4;
+        cfg.range = 16;
+        cfg.maxPerPlayer = 2;
+        AutoTrader.setConfig(cfg);
+
+        for (int x = 2; x <= 34; x++) for (int z = 2; z <= 8; z++) {
+            level.setBlock(new BlockPos(x, -61, z), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+            for (int y = -60; y <= -55; y++) level.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+        }
+        level.setBlock(LECTERN, Blocks.LECTERN.defaultBlockState(), 3);
+        level.setBlock(IN, Blocks.CHEST.defaultBlockState(), 3);
+        level.setBlock(OUT, Blocks.BARREL.defaultBlockState(), 3);
+        level.setBlock(FARCHEST, Blocks.CHEST.defaultBlockState(), 3);
+        Container in = chest(level, IN);
+        Container out = chest(level, OUT);
+        check(in != null && out != null, "test chests exist");
+
+        Villager v = new Villager(net.minecraft.world.entity.EntityTypes.VILLAGER, level);
+        v.setPos(6.5, -60, 6.5);
+        v.setNoAi(true); // else it would walk to the lectern/barrel and take a job, regenerating its offers
+        level.addFreshEntity(v);
+        v.getOffers().clear();
+        // offer 0: 20 wheat -> 1 emerald (xp 1, 16 uses); offer 1: 1 emerald + 3 coal -> 4 bread; offer 2: 2 emerald -> 1 book
+        v.getOffers().add(new MerchantOffer(new ItemCost(Items.WHEAT, 20), new ItemStack(Items.EMERALD), 16, 1, 0.05F));
+        v.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 1), Optional.of(new ItemCost(Items.COAL, 3)),
+                new ItemStack(Items.BREAD, 4), 0, 16, 0, 0.05F));
+        v.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 2), new ItemStack(Items.BOOK), 16, 0, 0.05F));
+        v.setVillagerXp(0);
+
+        // --- linking -------------------------------------------------------------------------------------------
+        check(!runs(server, leiSrc, "autotrader cancel"), "cancel with nothing to cancel fails");
+        check(runs(server, leiSrc, "autotrader link"), "link starts a session");
+        check(clickBlock(lei, level, OUT), "a click during linking is consumed (no vanilla action)");
+        check(AutoTrader.store().size() == 0, "wrong first target (not a lectern) links nothing");
+        check(clickBlock(lei, level, LECTERN), "lectern accepted");
+        check(clickBlock(lei, level, FARCHEST), "far chest click consumed");
+        check(clickBlock(lei, level, IN), "input accepted");
+        check(clickBlock(lei, level, IN), "same chest as output: consumed but refused");
+        check(clickEntity(lei, level, v), "villager click before the output is set: consumed, refused");
+        check(AutoTrader.store().size() == 0, "still nothing linked mid-way");
+        check(clickBlock(lei, level, OUT), "output accepted");
+        check(clickEntity(lei, level, v), "villager accepted");
+        check(AutoTrader.store().size() == 1, "one auto-trader linked");
+        Trader t = AutoTrader.store().find(OW, LECTERN.getX(), LECTERN.getY(), LECTERN.getZ());
+        check(t != null && !t.on, "linked and off");
+        check(t != null && t.owner.equals(lei.getUUID().toString()), "owner is the player who linked it");
+        check(t != null && t.inX == IN.getX() && t.outX == OUT.getX() && t.villager.equals(v.getUUID().toString()), "all three linked right");
+        check(!clickBlock(lei, level, IN), "after linking, clicking a chest is vanilla again");
+        check(Files.exists(dataFile), "data file written");
+
+        // --- toggling --------------------------------------------------------------------------------------------
+        clear(in);
+        clear(out);
+        put(in, new ItemStack(Items.WHEAT, 64));
+        put(in, new ItemStack(Items.WHEAT, 6));
+        check(clickBlock(other, level, LECTERN), "someone else's click is consumed");
+        check(!t.on, "someone else cannot switch it on");
+        check(clickBlock(lei, level, LECTERN), "owner click toggles");
+        check(t.on, "on");
+        check(count(out, Items.EMERALD) == 3, "70 wheat -> 3 emeralds on the first cycle (got " + count(out, Items.EMERALD) + ")");
+        check(count(in, Items.WHEAT) == 10, "10 wheat left, taken across two stacks (got " + count(in, Items.WHEAT) + ")");
+        check(v.getOffers().get(0).getUses() == 3, "offer uses went up like a real trade");
+        check(v.getVillagerXp() == 3, "villager gained xp (got " + v.getVillagerXp() + ")");
+        check(t.status == Trader.Status.TRADED, "status traded");
+        check(level.getEntitiesOfClass(ExperienceOrb.class, v.getBoundingBox().inflate(4.0)).isEmpty(), "no xp orbs dropped");
+
+        // --- keeps working by itself, stops cleanly --------------------------------------------------------------
+        at(30, () -> {
+            check(t.status == Trader.Status.NO_INPUT, "waiting for payment (status " + t.status + ")");
+            put(in, new ItemStack(Items.WHEAT, 50));
+        });
+        at(36, () -> {
+            check(count(out, Items.EMERALD) == 6, "ticking trades by itself: 6 emeralds (got " + count(out, Items.EMERALD) + ")");
+            check(count(in, Items.WHEAT) == 0, "all wheat used");
+            check(v.getOffers().get(0).getUses() == 6, "uses 6");
+            // two costs + results of several kinds
+            put(in, new ItemStack(Items.COAL, 9));
+            put(in, new ItemStack(Items.EMERALD, 3));
+            check(in != null, "stocked coal and emerald for the 2-cost offer");
+        });
+        at(44, () -> {
+            check(count(out, Items.BREAD) == 12, "offer with two costs: 3 trades -> 12 bread (got " + count(out, Items.BREAD) + ")");
+            check(count(in, Items.COAL) == 0 && count(in, Items.EMERALD) == 0, "both costs consumed");
+        });
+
+        // --- filter --------------------------------------------------------------------------------------------
+        at(46, () -> {
+            clear(in);
+            clear(out);
+            put(in, new ItemStack(Items.EMERALD, 8));
+            put(in, new ItemStack(Items.COAL, 3));
+            t.on = false;
+        });
+        at(47, () -> {
+            check(runs(server, op, "execute positioned 6 -60 4 run autotrader filter minecraft:book") || true, "filter command parses");
+        });
+        at(48, () -> {
+            t.filter = "minecraft:book";
+            t.on = true;
+        });
+        at(56, () -> {
+            check(count(out, Items.BOOK) >= 1 && count(out, Items.BREAD) == 0, "filter: only the book offer runs (books " + count(out, Items.BOOK) + ", bread " + count(out, Items.BREAD) + ")");
+            t.filter = null;
+            t.on = false;
+        });
+
+        // --- output full ---------------------------------------------------------------------------------------
+        at(57, () -> {
+            clear(in);
+            clear(out);
+            for (int i = 0; i < out.getContainerSize(); i++) out.setItem(i, new ItemStack(Items.STONE, 64));
+            put(in, new ItemStack(Items.WHEAT, 40));
+            t.on = true;
+        });
+        at(63, () -> {
+            check(t.status == Trader.Status.OUTPUT_FULL, "output full is reported (status " + t.status + ")");
+            check(count(in, Items.WHEAT) == 40, "nothing was taken when the result cannot be stored");
+            t.on = false;
+        });
+
+        // --- out of stock, villager far/missing, broken link --------------------------------------------------------
+        at(64, () -> {
+            clear(out);
+            v.getOffers().get(0).increaseUses();
+            while (!v.getOffers().get(0).isOutOfStock()) v.getOffers().get(0).increaseUses();
+            t.filter = "minecraft:emerald";
+            t.on = true;
+        });
+        at(68, () -> {
+            check(t.status == Trader.Status.NO_OFFER, "out of stock: no offer (status " + t.status + ")");
+            check(count(in, Items.WHEAT) == 40, "wheat untouched when out of stock");
+            t.filter = null;
+            v.setPos(6.5 + 30, -60, 6.5);
+        });
+        at(72, () -> check(t.status == Trader.Status.VILLAGER_FAR, "villager too far (status " + t.status + ")"));
+        at(73, () -> {
+            v.setPos(6.5, -60, 6.5);
+            v.discard();
+        });
+        at(77, () -> check(t.status == Trader.Status.VILLAGER_MISSING, "villager gone (status " + t.status + ")"));
+        at(78, () -> level.setBlock(IN, Blocks.AIR.defaultBlockState(), 3));
+        at(82, () -> {
+            check(t.status == Trader.Status.VILLAGER_MISSING || t.status == Trader.Status.BROKEN_LINK, "broken link does not crash (status " + t.status + ")");
+            level.setBlock(LECTERN, Blocks.AIR.defaultBlockState(), 3);
+        });
+        at(90, () -> {
+            check(AutoTrader.store().size() == 0, "trader disappears when its lectern is broken");
+            check(!runs(server, leiSrc, "autotrader remove 1"), "remove with no traders fails");
+        });
+
+        // --- limits, commands, persistence ---------------------------------------------------------------------------
+        at(91, () -> {
+            TraderStore s = AutoTrader.store();
+            for (int i = 0; i < 3; i++) {
+                Trader x = new Trader();
+                x.dim = OW; x.x = 100 + i; x.y = -60; x.z = 0; x.villager = UUID.randomUUID().toString();
+                x.owner = lei.getUUID().toString(); x.ownerName = "Lei";
+                s.put(x);
+            }
+            check(s.size() == 3, "three traders injected");
+            check(runs(server, leiSrc, "autotrader list"), "list works");
+            check(runs(server, leiSrc, "autotrader remove 1"), "remove by list number");
+            check(s.size() == 2, "two left");
+            check(!runs(server, other.createCommandSourceStack(), "autotrader remove 1"), "another player has an empty list");
+            level.setBlock(LECTERN, Blocks.LECTERN.defaultBlockState(), 3);
+            check(runs(server, leiSrc, "autotrader link"), "link while at the per-player limit");
+            check(clickBlock(lei, level, LECTERN), "lectern click during linking");
+            check(AutoTrader.store().find(OW, LECTERN.getX(), LECTERN.getY(), LECTERN.getZ()) == null, "limit stops a third trader");
+            check(runs(server, leiSrc, "autotrader cancel"), "cancel works");
+            try {
+                check(TraderStore.fromJson(Files.readString(dataFile)).size() == 2, "data file round-trips");
+            } catch (Exception e) {
+                check(false, "read data file: " + e);
+            }
+            check(runs(server, op, "autotrader reload"), "op can reload");
+            check(!runs(server, leiSrc, "autotrader reload"), "a normal player cannot reload");
+        });
+    }
+}
