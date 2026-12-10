@@ -33,6 +33,8 @@ public final class Config {
     public boolean xpOrbs = false;
     /** Villager "yes" sound and a few particles on each work cycle that traded. */
     public boolean effects = true;
+    /** Extra input chests and extra output chests one trader may have, each. */
+    public int maxExtraChests = 6;
     /** Seconds a player has to finish linking before the session expires. */
     public int linkTimeoutSeconds = 60;
 
@@ -62,6 +64,8 @@ public final class Config {
         if (range > 64) { range = 64; changed = true; }
         if (maxPerPlayer < 1) { maxPerPlayer = 1; changed = true; }
         if (maxTotal < 1) { maxTotal = 1; changed = true; }
+        if (maxExtraChests < 0) { maxExtraChests = 0; changed = true; }
+        if (maxExtraChests > 27) { maxExtraChests = 27; changed = true; }
         if (linkTimeoutSeconds < 5) { linkTimeoutSeconds = 5; changed = true; }
         return changed;
     }

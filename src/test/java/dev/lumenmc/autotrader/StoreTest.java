@@ -73,4 +73,21 @@ class StoreTest {
         assertEquals(1, c.range);
         assertTrue(Config.parse("").enabled);
     }
+
+    @org.junit.jupiter.api.Test
+    void oldSavedTraderWithoutExtraChestsStillLoads() {
+        TraderStore s = TraderStore.fromJson("{\"traders\":[{\"dim\":\"minecraft:overworld\",\"x\":1,\"y\":2,\"z\":3,\"inX\":4,\"inY\":2,\"inZ\":3,\"outX\":5,\"outY\":2,\"outZ\":3,\"villager\":\"v\"}]}");
+        Trader t = s.get(0);
+        assertEquals(1, t.inputs().size());
+        assertEquals(1, t.outputs().size());
+        assertArrayEquals(new int[]{5, 2, 3}, t.outputs().get(0));
+        assertFalse(t.compress || t.hasShulkers);
+    }
+
+    @org.junit.jupiter.api.Test
+    void packingMath() {
+        assertArrayEquals(new int[]{104, 0}, Packing.fill(4, 100));
+        assertArrayEquals(new int[]{Packing.BOX_CAPACITY, 10}, Packing.fill(Packing.BOX_CAPACITY - 5, 15));
+        assertEquals(java.util.List.of(64, 64, 2), Packing.stackSizes(130));
+    }
 }

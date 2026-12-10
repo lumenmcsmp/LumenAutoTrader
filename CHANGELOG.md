@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+- Several input and output chests per trader (`/lumenautotrader add input|output`), emerald packing (`set compress`) and shulker boxes taken from their own chest (`add shulkers`). Old saved traders load unchanged.
+- LumenUI panel: speed and trades are dropdowns instead of cycling buttons; new "pack emeralds" switch and a chest summary. The panel channels are now `panel_v2`/`action_v2`: install LumenUI/AutoTrader of the same version on both sides.
+- Command is now only `/lumenautotrader` (the short `/autotrader` was removed).
+
 ## 1.1.1
 - Fix: a panel packet with a NaN interval could make every later save fail; it is now ignored, and saving no longer throws on bad values.
 - Linking a lectern again keeps its interval and trades-per-cycle settings.

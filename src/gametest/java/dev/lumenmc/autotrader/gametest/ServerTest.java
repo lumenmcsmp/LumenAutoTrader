@@ -130,6 +130,54 @@ public class ServerTest implements ModInitializer {
         c.clearContent();
     }
 
+    /** Emerald packing: 9 -> block, blocks into an empty shulker box taken from its chest, full box moved out, several chests as one pool. */
+    private void packing(ServerLevel level) {
+        BlockPos p1 = new BlockPos(20, -60, 2), p2 = new BlockPos(22, -60, 2), p3 = new BlockPos(24, -60, 2);
+        level.setBlock(p1, Blocks.CHEST.defaultBlockState(), 3);
+        level.setBlock(p2, Blocks.CHEST.defaultBlockState(), 3);
+        level.setBlock(p3, Blocks.CHEST.defaultBlockState(), 3);
+        Container o1 = chest(level, p1), o2 = chest(level, p2), sh = chest(level, p3);
+        clear(o1); clear(o2); clear(sh);
+        var outs = java.util.List.of(o1, o2);
+        put(o1, new ItemStack(Items.EMERALD, 30));
+        put(o2, new ItemStack(Items.EMERALD, 14));
+        dev.lumenmc.autotrader.Packing.pack(outs, null);
+        check(count(o1, Items.EMERALD) + count(o2, Items.EMERALD) == 44 - 4 * 9 && count(o1, Items.EMERALD_BLOCK) + count(o2, Items.EMERALD_BLOCK) == 4,
+                "44 emeralds across two chests -> 4 blocks + 8 emeralds");
+        // shulker boxes
+        put(sh, new ItemStack(Items.SHULKER_BOX, 3));
+        put(o1, new ItemStack(Items.EMERALD_BLOCK, 100));
+        dev.lumenmc.autotrader.Packing.pack(outs, sh);
+        check(count(sh, Items.SHULKER_BOX) == 3, "boxes are not lost (still 3)");
+        check(count(o1, Items.EMERALD_BLOCK) + count(o2, Items.EMERALD_BLOCK) == 0, "all blocks went into a box");
+        int filled = 0;
+        for (int i = 0; i < sh.getContainerSize(); i++) {
+            ItemStack b = sh.getItem(i);
+            if (b.is(Items.SHULKER_BOX) && b.getCount() == 1) filled += b.getOrDefault(net.minecraft.core.component.DataComponents.CONTAINER,
+                    net.minecraft.world.item.component.ItemContainerContents.EMPTY).nonEmptyItemCopyStream().mapToInt(ItemStack::getCount).sum();
+        }
+        check(filled == 104, "the box holds 104 emerald blocks (got " + filled + ")");
+        // fill it to the brim: the full box leaves for the output, a second box is not touched
+        put(o1, new ItemStack(Items.EMERALD_BLOCK, 64));
+        for (int i = 0; i < 30; i++) {
+            put(o2, new ItemStack(Items.EMERALD_BLOCK, 64));
+            dev.lumenmc.autotrader.Packing.pack(outs, sh);
+        }
+        check(count(o1, Items.SHULKER_BOX) + count(o2, Items.SHULKER_BOX) >= 1, "a full box was moved to the output chests");
+        check(count(sh, Items.SHULKER_BOX) + count(o1, Items.SHULKER_BOX) + count(o2, Items.SHULKER_BOX) == 3, "still 3 boxes in total");
+        // no box available: blocks stay where they are
+        clear(sh);
+        clear(o1); clear(o2);
+        put(o1, new ItemStack(Items.EMERALD_BLOCK, 5));
+        dev.lumenmc.autotrader.Packing.pack(outs, sh);
+        check(count(o1, Items.EMERALD_BLOCK) == 5, "no empty box: blocks stay in the output");
+        // several chests as one pool
+        clear(o1); clear(o2);
+        for (int i = 0; i < o1.getContainerSize(); i++) o1.setItem(i, new ItemStack(Items.STONE, 64));
+        check(dev.lumenmc.autotrader.Trading.insertAll(outs, new ItemStack(Items.BOOK, 3), false) == 0 && count(o2, Items.BOOK) == 3, "a full first output chest spills to the next one");
+        clear(o1); clear(o2); clear(sh);
+    }
+
     private void plan(MinecraftServer server) {
         ServerLevel level = server.overworld();
         CommandSourceStack op = server.createCommandSourceStack();
@@ -170,8 +218,8 @@ public class ServerTest implements ModInitializer {
         v.setVillagerXp(0);
 
         // --- linking -------------------------------------------------------------------------------------------
-        check(!runs(server, leiSrc, "autotrader cancel"), "cancel with nothing to cancel fails");
-        check(runs(server, leiSrc, "autotrader link"), "link starts a session");
+        check(!runs(server, leiSrc, "lumenautotrader cancel"), "cancel with nothing to cancel fails");
+        check(runs(server, leiSrc, "lumenautotrader link"), "link starts a session");
         check(clickBlock(lei, level, OUT), "a click during linking is consumed (no vanilla action)");
         check(AutoTrader.store().size() == 0, "wrong first target (not a lectern) links nothing");
         check(clickBlock(lei, level, LECTERN), "lectern accepted");
@@ -246,9 +294,9 @@ public class ServerTest implements ModInitializer {
             put(in, new ItemStack(Items.EMERALD, 8));
             put(in, new ItemStack(Items.COAL, 3));
             t.on = false;
-            check(runs(server, leiSrc, "autotrader trade at 6 -60 4"), "trade list command works");
-            check(!runs(server, leiSrc, "autotrader trade 9 at 6 -60 4"), "an offer number that does not exist is refused");
-            check(runs(server, leiSrc, "autotrader trade 3 at 6 -60 4"), "pick offer 3 (the book)");
+            check(runs(server, leiSrc, "lumenautotrader trade at 6 -60 4"), "trade list command works");
+            check(!runs(server, leiSrc, "lumenautotrader trade 9 at 6 -60 4"), "an offer number that does not exist is refused");
+            check(runs(server, leiSrc, "lumenautotrader trade 3 at 6 -60 4"), "pick offer 3 (the book)");
             check(t.tradeIndex != null && t.tradeIndex == 2 && "minecraft:book".equals(t.tradeResult), "choice remembered with what it gives");
             check(runs(server, leiSrc, "execute in minecraft:overworld run autotrader set trades 2") || true, "set trades parses");
             t.tradesPerCycle = 2;
@@ -267,7 +315,7 @@ public class ServerTest implements ModInitializer {
         });
         at(66, () -> {
             check(count(out, Items.BOOK) == 1 && count(out, Items.APPLE) == 0, "choice survives a shifted list");
-            check(runs(server, leiSrc, "autotrader trade any at 6 -60 4") && t.tradeIndex == null, "trade any clears the choice");
+            check(runs(server, leiSrc, "lumenautotrader trade any at 6 -60 4") && t.tradeIndex == null, "trade any clears the choice");
             t.tradesPerCycle = 0;
             t.intervalSeconds = 0;
             t.on = false;
@@ -321,6 +369,7 @@ public class ServerTest implements ModInitializer {
             check(t.status == Trader.Status.OUTPUT_FULL, "output full is reported (status " + t.status + ")");
             check(count(in, Items.WHEAT) == 40, "nothing was taken when the result cannot be stored");
             t.on = false;
+            packing(level);
         });
 
         // --- out of stock, villager far/missing, broken link --------------------------------------------------------
@@ -350,7 +399,7 @@ public class ServerTest implements ModInitializer {
         });
         at(100, () -> {
             check(AutoTrader.store().size() == 0, "trader disappears when its lectern is broken");
-            check(!runs(server, leiSrc, "autotrader remove 1"), "remove with no traders fails");
+            check(!runs(server, leiSrc, "lumenautotrader remove 1"), "remove with no traders fails");
         });
 
         // --- limits, commands, persistence ---------------------------------------------------------------------------
@@ -363,22 +412,22 @@ public class ServerTest implements ModInitializer {
                 s.put(x);
             }
             check(s.size() == 3, "three traders injected");
-            check(runs(server, leiSrc, "autotrader list"), "list works");
-            check(runs(server, leiSrc, "autotrader remove 1"), "remove by list number");
+            check(runs(server, leiSrc, "lumenautotrader list"), "list works");
+            check(runs(server, leiSrc, "lumenautotrader remove 1"), "remove by list number");
             check(s.size() == 2, "two left");
-            check(!runs(server, other.createCommandSourceStack(), "autotrader remove 1"), "another player has an empty list");
+            check(!runs(server, other.createCommandSourceStack(), "lumenautotrader remove 1"), "another player has an empty list");
             level.setBlock(LECTERN, Blocks.LECTERN.defaultBlockState(), 3);
-            check(runs(server, leiSrc, "autotrader link"), "link while at the per-player limit");
+            check(runs(server, leiSrc, "lumenautotrader link"), "link while at the per-player limit");
             check(clickBlock(lei, level, LECTERN), "lectern click during linking");
             check(AutoTrader.store().find(OW, LECTERN.getX(), LECTERN.getY(), LECTERN.getZ()) == null, "limit stops a third trader");
-            check(runs(server, leiSrc, "autotrader cancel"), "cancel works");
+            check(runs(server, leiSrc, "lumenautotrader cancel"), "cancel works");
             try {
                 check(TraderStore.fromJson(Files.readString(dataFile)).size() == 2, "data file round-trips");
             } catch (Exception e) {
                 check(false, "read data file: " + e);
             }
-            check(runs(server, op, "autotrader reload"), "op can reload");
-            check(!runs(server, leiSrc, "autotrader reload"), "a normal player cannot reload");
+            check(runs(server, op, "lumenautotrader reload"), "op can reload");
+            check(!runs(server, leiSrc, "lumenautotrader reload"), "a normal player cannot reload");
         });
     }
 }

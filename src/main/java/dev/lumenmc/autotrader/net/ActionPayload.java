@@ -8,7 +8,7 @@ import net.minecraft.resources.Identifier;
 
 /** C2S: something the player did in the panel. The server re-checks ownership and distance every time. */
 public record ActionPayload(String dim, BlockPos pos, int action, double decimal, int integer) implements CustomPacketPayload {
-    public static final Type<ActionPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("lumenautotrader", "action_v1"));
+    public static final Type<ActionPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("lumenautotrader", "action_v2"));
     public static final StreamCodec<RegistryFriendlyByteBuf, ActionPayload> CODEC = StreamCodec.of(
             (b, p) -> {
                 b.writeUtf(p.dim);
@@ -19,7 +19,7 @@ public record ActionPayload(String dim, BlockPos pos, int action, double decimal
             },
             b -> new ActionPayload(b.readUtf(), b.readBlockPos(), b.readVarInt(), b.readDouble(), b.readVarInt()));
 
-    public static final int REFRESH = 0, TOGGLE = 1, TRADE = 2, INTERVAL = 3, TRADES = 4, REMOVE = 5;
+    public static final int REFRESH = 0, TOGGLE = 1, TRADE = 2, INTERVAL = 3, TRADES = 4, REMOVE = 5, COMPRESS = 6;
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

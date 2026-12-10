@@ -48,7 +48,7 @@ public final class Panel {
                 AutoTrader.canManage(p, t), t.ownerName, t.traded,
                 t.intervalSeconds, c.intervalTicks(t.intervalSeconds) / 20.0, c.minIntervalSeconds,
                 t.tradesPerCycle, c.tradesPerCycle(t.tradesPerCycle), c.maxTradesPerCycle,
-                chosen, t.filter, v != null, offers);
+                chosen, t.filter, v != null, t.compress, t.inputs().size(), t.outputs().size(), t.hasShulkers, offers);
     }
 
     /** Applies a panel action (server thread) and answers with the fresh state. */
@@ -72,6 +72,7 @@ public final class Panel {
                     t.tradesPerCycle = Math.max(0, Math.min(1000, a.integer()));
                     AutoTrader.save();
                 }
+                case ActionPayload.COMPRESS -> AutoTrader.setCompressFor(t, a.integer() != 0);
                 case ActionPayload.REMOVE -> {
                     AutoTrader.store().remove(t);
                     AutoTrader.save();

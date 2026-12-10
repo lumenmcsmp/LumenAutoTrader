@@ -14,8 +14,8 @@ import java.util.List;
 public record PanelPayload(String dim, BlockPos pos, boolean on, String status, boolean canManage, String owner, long traded,
                            double intervalOwn, double intervalEff, double minInterval,
                            int tradesOwn, int tradesEff, int maxTrades, int chosen, String filter,
-                           boolean villagerFound, List<Offer> offers) implements CustomPacketPayload {
-    public static final Type<PanelPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("lumenautotrader", "panel_v1"));
+                           boolean villagerFound, boolean compress, int inChests, int outChests, boolean shulkers, List<Offer> offers) implements CustomPacketPayload {
+    public static final Type<PanelPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("lumenautotrader", "panel_v2"));
     public static final StreamCodec<RegistryFriendlyByteBuf, PanelPayload> CODEC = StreamCodec.of(PanelPayload::write, PanelPayload::read);
 
     /** One villager offer as shown in the panel. */
@@ -38,6 +38,10 @@ public record PanelPayload(String dim, BlockPos pos, boolean on, String status, 
         b.writeVarInt(p.chosen + 1);
         b.writeUtf(p.filter == null ? "" : p.filter);
         b.writeBoolean(p.villagerFound);
+        b.writeBoolean(p.compress);
+        b.writeVarInt(p.inChests);
+        b.writeVarInt(p.outChests);
+        b.writeBoolean(p.shulkers);
         b.writeVarInt(p.offers.size());
         for (Offer o : p.offers) {
             ItemStack.OPTIONAL_STREAM_CODEC.encode(b, o.costA);
@@ -65,6 +69,10 @@ public record PanelPayload(String dim, BlockPos pos, boolean on, String status, 
         int chosen = b.readVarInt() - 1;
         String filter = b.readUtf();
         boolean found = b.readBoolean();
+        boolean compress = b.readBoolean();
+        int inChests = b.readVarInt();
+        int outChests = b.readVarInt();
+        boolean shulkers = b.readBoolean();
         int n = Math.min(b.readVarInt(), 64);
         List<Offer> offers = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
@@ -74,7 +82,7 @@ public record PanelPayload(String dim, BlockPos pos, boolean on, String status, 
             offers.add(new Offer(a, c, r, b.readVarInt(), b.readVarInt()));
         }
         return new PanelPayload(dim, pos, on, status, canManage, owner, traded, iOwn, iEff, iMin, tOwn, tEff, tMax, chosen,
-                filter.isEmpty() ? null : filter, found, offers);
+                filter.isEmpty() ? null : filter, found, compress, inChests, outChests, shulkers, offers);
     }
 
     @Override

@@ -9,6 +9,7 @@ import dev.lumenmc.ui.layout.Row;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import dev.lumenmc.ui.widget.Dropdown;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -62,7 +63,7 @@ public final class PanelScreen extends Modal {
     @Override
     protected int contentHeight() {
         int bh = theme().buttonHeight();
-        return 30 + (bh + 4) * 2 + 14 + (bh + 2) * PER_PAGE + 4 + (bh + 4) * 2;
+        return 30 + (bh + 4) * 3 + 14 + (bh + 2) * PER_PAGE + 4 + (bh + 4) * 2;
     }
 
     @Override
@@ -79,12 +80,21 @@ public final class PanelScreen extends Modal {
         y += bh + 4;
 
         List<Rect> cells = Row.split(new Rect(c.x(), y, c.w(), bh), 2, theme().gap());
-        Button every = addRenderableWidget(Button.builder(Component.translatable("lumenautotrader.panel.every", fmt(data.intervalEff()), own(data.intervalOwn() > 0)),
-                b -> send(ActionPayload.INTERVAL, nextSeconds(), 0)).bounds(cells.get(0).x(), y, cells.get(0).w(), bh).build());
-        Button per = addRenderableWidget(Button.builder(Component.translatable("lumenautotrader.panel.per", data.tradesEff(), own(data.tradesOwn() > 0)),
-                b -> send(ActionPayload.TRADES, 0, nextTrades())).bounds(cells.get(1).x(), y, cells.get(1).w(), bh).build());
+        Button every = addRenderableWidget(Dropdown.button(this, cells.get(0).x(), y, cells.get(0).w(), bh,
+                Component.translatable("lumenautotrader.panel.every_label"), secondsOptions(), data.intervalOwn(),
+                v -> send(ActionPayload.INTERVAL, v, 0)));
+        Button per = addRenderableWidget(Dropdown.button(this, cells.get(1).x(), y, cells.get(1).w(), bh,
+                Component.translatable("lumenautotrader.panel.per_label"), tradesOptions(), data.tradesOwn(),
+                v -> send(ActionPayload.TRADES, 0, v)));
         every.active = manage;
         per.active = manage;
+        y += bh + 4;
+
+        Component yes = Component.translatable(data.compress() ? "lumenautotrader.word.on" : "lumenautotrader.word.off")
+                .withColor(data.compress() ? palette().positive() : palette().negative());
+        Button pack = addRenderableWidget(Button.builder(Component.translatable("lumenautotrader.panel.compress", yes),
+                b -> send(ActionPayload.COMPRESS, 0, data.compress() ? 0 : 1)).bounds(c.x(), y, c.w(), bh).build());
+        pack.active = manage;
         y += bh + 4 + 14; // the label line is drawn in the render pass
 
         page = Math.max(0, Math.min(page, pages() - 1));
@@ -98,7 +108,7 @@ public final class PanelScreen extends Modal {
             addRenderableWidget(b);
             y += bh + 2;
         }
-        y = c.y() + 30 + (bh + 4) * 2 + 14 + (bh + 2) * PER_PAGE + 4;
+        y = c.y() + 30 + (bh + 4) * 3 + 14 + (bh + 2) * PER_PAGE + 4;
 
         List<Rect> nav = Row.split(new Rect(c.x(), y, c.w(), bh), 3, theme().gap());
         Button prev = addRenderableWidget(Button.builder(Component.literal("<"), b -> { page--; rebuildWidgets(); })
@@ -133,22 +143,25 @@ public final class PanelScreen extends Modal {
         return seconds == Math.floor(seconds) ? String.valueOf((long) seconds) : String.format(Locale.ROOT, "%.1f", seconds);
     }
 
-    /** Next value of the cycle: default, then every preset the server allows. */
-    private double nextSeconds() {
-        double cur = data.intervalOwn();
-        if (cur <= 0) {
-            for (double s : SECONDS) if (s >= data.minInterval()) return s;
-            return data.minInterval();
-        }
-        for (double s : SECONDS) if (s > cur + 1e-9 && s >= data.minInterval()) return s;
-        return 0; // back to the default
+    /** Dropdown choices for the seconds between cycles: default (0), the presets the server allows, and the current own value. */
+    private List<Dropdown.Option<Double>> secondsOptions() {
+        List<Dropdown.Option<Double>> out = new java.util.ArrayList<>();
+        out.add(new Dropdown.Option<>(Component.translatable("lumenautotrader.panel.default"), 0.0));
+        java.util.TreeSet<Double> set = new java.util.TreeSet<>();
+        for (double s : SECONDS) if (s >= data.minInterval()) set.add(s);
+        if (data.intervalOwn() > 0) set.add(data.intervalOwn());
+        for (double s : set) out.add(new Dropdown.Option<>(Component.literal(fmt(s) + " s"), s));
+        return out;
     }
 
-    private int nextTrades() {
-        int cur = data.tradesOwn();
-        if (cur <= 0) return Math.min(TRADES[0], data.maxTrades());
-        for (int t : TRADES) if (t > cur && t <= data.maxTrades()) return t;
-        return 0;
+    private List<Dropdown.Option<Integer>> tradesOptions() {
+        List<Dropdown.Option<Integer>> out = new java.util.ArrayList<>();
+        out.add(new Dropdown.Option<>(Component.translatable("lumenautotrader.panel.default"), 0));
+        java.util.TreeSet<Integer> set = new java.util.TreeSet<>();
+        for (int t : TRADES) if (t <= data.maxTrades()) set.add(t);
+        if (data.tradesOwn() > 0) set.add(data.tradesOwn());
+        for (int t : set) out.add(new Dropdown.Option<>(Component.literal(String.valueOf(t)), t));
+        return out;
     }
 
     private Component offerText(PanelPayload.Offer o) {
@@ -168,7 +181,9 @@ public final class PanelScreen extends Modal {
         String status = Component.translatable("lumenautotrader.status." + data.status().toLowerCase(Locale.ROOT)).getString();
         g.text(font, Component.translatable("lumenautotrader.panel.status", status), x, top, data.on() ? palette().text() : palette().textMuted());
         g.text(font, Component.translatable("lumenautotrader.panel.owner", data.owner().isEmpty() ? "?" : data.owner(), data.traded()), x, top + 11, palette().textMuted());
-        int labelY = top + 30 + (bh + 4) * 2 + 2;
+        g.text(font, Component.translatable("lumenautotrader.panel.chests", data.inChests(), data.outChests(),
+                Component.translatable(data.shulkers() ? "lumenautotrader.word.on" : "lumenautotrader.word.off")), x, top + 22, palette().textMuted());
+        int labelY = top + 30 + (bh + 4) * 3 + 2;
         Component label = data.villagerFound() ? Component.translatable("lumenautotrader.panel.offers")
                 : Component.translatable("lumenautotrader.status.villager_missing");
         g.text(font, label, x, labelY, palette().textMuted());

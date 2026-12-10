@@ -19,6 +19,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -86,6 +88,43 @@ public final class Trading {
         return left;
     }
 
+    // ---- several containers as one pool ----------------------------------------------------------------------------
+
+    public static int countAll(List<Container> cs, Predicate<ItemStack> match) {
+        int n = 0;
+        for (Container c : cs) n += count(c, match);
+        return n;
+    }
+
+    public static int takeAll(List<Container> cs, Predicate<ItemStack> match, int n) {
+        int left = n;
+        for (Container c : cs) {
+            if (left <= 0) break;
+            left -= take(c, match, left);
+        }
+        return n - left;
+    }
+
+    /** Inserts into the first containers with room; returns how many items did not fit anywhere. */
+    public static int insertAll(List<Container> cs, ItemStack stack, boolean simulate) {
+        int left = stack.getCount();
+        for (Container c : cs) {
+            if (left <= 0) break;
+            left = insert(c, stack.copyWithCount(left), simulate);
+        }
+        return left;
+    }
+
+    /** The containers at these positions that are loaded and still hold items; chests that were removed are skipped. */
+    public static List<Container> containersAt(ServerLevel level, List<int[]> positions) {
+        List<Container> out = new ArrayList<>();
+        for (int[] p : positions) {
+            Container c = containerAt(level, new BlockPos(p[0], p[1], p[2]));
+            if (c != null) out.add(c);
+        }
+        return out;
+    }
+
     static Predicate<ItemStack> matcher(ItemCost cost) {
         return s -> cost.test(s.copyWithCount(cost.count()));
     }
@@ -98,9 +137,17 @@ public final class Trading {
         BlockPos in = new BlockPos(t.inX, t.inY, t.inZ);
         BlockPos out = new BlockPos(t.outX, t.outY, t.outZ);
         if (!level.hasChunkAt(lectern) || !level.hasChunkAt(in) || !level.hasChunkAt(out)) return Trader.Status.UNLOADED;
-        Container input = containerAt(level, in);
-        Container output = containerAt(level, out);
-        if (input == null || output == null) return Trader.Status.BROKEN_LINK;
+        Container input0 = containerAt(level, in);
+        Container output0 = containerAt(level, out);
+        if (input0 == null || output0 == null) return Trader.Status.BROKEN_LINK;
+        List<Container> input = new ArrayList<>();
+        input.add(input0);
+        List<Container> output = new ArrayList<>();
+        output.add(output0);
+        if (t.moreIn != null) input.addAll(containersAt(level, t.moreIn));
+        if (t.moreOut != null) output.addAll(containersAt(level, t.moreOut));
+        Container shulkers = t.hasShulkers ? containerAt(level, new BlockPos(t.shX, t.shY, t.shZ)) : null;
+        if (t.compress) Packing.pack(output, shulkers);
         Villager v = villager(level, t);
         if (v == null) return Trader.Status.VILLAGER_MISSING;
         double r = cfg.range + 0.5;
@@ -116,6 +163,7 @@ public final class Trading {
             why = s;
             break;
         }
+        if (t.compress && done > 0) Packing.pack(output, shulkers);
         if (done > 0) {
             t.traded += done;
             if (cfg.effects) {
@@ -136,7 +184,7 @@ public final class Trading {
     }
 
     /** Does the first offer that can be done. Returns TRADED, or why nothing could be done. */
-    private static Trader.Status tradeOnce(ServerLevel level, Villager v, Trader t, Container input, Container output, Config cfg) {
+    private static Trader.Status tradeOnce(ServerLevel level, Villager v, Trader t, List<Container> input, List<Container> output, Config cfg) {
         MerchantOffers offers = v.getOffers();
         boolean eligible = false;
         boolean blockedByOutput = false;
@@ -155,17 +203,17 @@ public final class Trading {
             Predicate<ItemStack> mA = matcher(costA);
             Predicate<ItemStack> mB = costB.map(Trading::matcher).orElse(s -> false);
             // Same item on both sides: the pool must cover both at once.
-            int haveA = count(input, mA);
+            int haveA = countAll(input, mA);
             if (haveA < needA) continue;
-            if (needB > 0 && count(input, mB) < needB + (mA.test(offer.getCostB()) ? needA : 0)) continue;
+            if (needB > 0 && countAll(input, mB) < needB + (mA.test(offer.getCostB()) ? needA : 0)) continue;
             ItemStack result = offer.assemble();
-            if (insert(output, result, true) > 0) {
+            if (insertAll(output, result, true) > 0) {
                 blockedByOutput = true;
                 continue;
             }
-            take(input, mA, needA);
-            if (needB > 0) take(input, mB, needB);
-            insert(output, result, false);
+            takeAll(input, mA, needA);
+            if (needB > 0) takeAll(input, mB, needB);
+            insertAll(output, result, false);
             v.notifyTrade(offer);
             if (!cfg.xpOrbs) {
                 for (ExperienceOrb orb : level.getEntitiesOfClass(ExperienceOrb.class, v.getBoundingBox().inflate(2.0), o -> o.tickCount == 0)) {

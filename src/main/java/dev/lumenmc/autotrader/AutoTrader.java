@@ -58,7 +58,7 @@ import java.util.UUID;
  */
 public final class AutoTrader implements ModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger("lumenautotrader");
-    private static final String CMD = "autotrader";
+    private static final String CMD = "lumenautotrader";
     private static final int PAGE = 8;
     private static final double REACH = 6.0;
 
@@ -70,11 +70,14 @@ public final class AutoTrader implements ModInitializer {
     /** Players in the middle of linking. */
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
 
-    private enum Step { LECTERN, INPUT, OUTPUT, VILLAGER }
+    private enum Step { LECTERN, INPUT, OUTPUT, VILLAGER, ADD }
 
     private static final class Session {
         Step step = Step.LECTERN;
         final Trader draft = new Trader();
+        /** ADD step: the existing trader that gets one more chest, and which kind: "input", "output" or "shulkers". */
+        Trader target;
+        String addKind;
         long expires;
     }
 
@@ -115,8 +118,7 @@ public final class AutoTrader implements ModInitializer {
             return onUseEntity(sp, hand, entity);
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, ctx, selection) -> {
-            var node = dispatcher.register(root(CMD));
-            dispatcher.register(Commands.literal("lumen" + CMD).redirect(node));
+            dispatcher.register(root(CMD));
         });
     }
 
@@ -312,12 +314,50 @@ public final class AutoTrader implements ModInitializer {
                 say(p, false, "lumenautotrader.link.output_ok");
             }
             case VILLAGER -> say(p, false, "lumenautotrader.link.expect.villager");
+            case ADD -> addChest(p, level, s, pos);
         }
     }
 
+    /** Adds the clicked chest to an existing trader as one more input, output or shulker chest. */
+    private static void addChest(ServerPlayer p, ServerLevel level, Session s, BlockPos pos) {
+        Trader t = s.target;
+        if (store.find(t.dim, t.x, t.y, t.z) != t) { SESSIONS.remove(p.getUUID()); say(p, false, "lumenautotrader.link.expired"); return; }
+        if (!checkChest(p, level, s.target, pos)) return;
+        for (int[] used : allChests(t)) {
+            if (Trading.sameContainer(level, new BlockPos(used[0], used[1], used[2]), pos)) { say(p, false, "lumenautotrader.link.same_container"); return; }
+        }
+        int[] at = {pos.getX(), pos.getY(), pos.getZ()};
+        switch (s.addKind) {
+            case "input" -> {
+                if (t.moreIn.size() >= config.maxExtraChests) { say(p, false, "lumenautotrader.add.limit", config.maxExtraChests); return; }
+                t.moreIn.add(at);
+            }
+            case "output" -> {
+                if (t.moreOut.size() >= config.maxExtraChests) { say(p, false, "lumenautotrader.add.limit", config.maxExtraChests); return; }
+                t.moreOut.add(at);
+            }
+            default -> { t.hasShulkers = true; t.shX = at[0]; t.shY = at[1]; t.shZ = at[2]; }
+        }
+        SESSIONS.remove(p.getUUID());
+        save();
+        say(p, false, "lumenautotrader.add.done." + s.addKind);
+    }
+
+    /** All chests a trader uses (input, output and the shulker chest). */
+    static List<int[]> allChests(Trader t) {
+        List<int[]> all = new ArrayList<>(t.inputs());
+        all.addAll(t.outputs());
+        if (t.hasShulkers) all.add(new int[]{t.shX, t.shY, t.shZ});
+        return all;
+    }
+
     private static boolean checkChest(ServerPlayer p, ServerLevel level, Session s, BlockPos pos) {
+        return checkChest(p, level, s.draft, pos);
+    }
+
+    private static boolean checkChest(ServerPlayer p, ServerLevel level, Trader t, BlockPos pos) {
         if (Trading.containerAt(level, pos) == null) { say(p, false, "lumenautotrader.link.not_container"); return false; }
-        if (!within(s.draft, pos.getX(), pos.getY(), pos.getZ())) { say(p, false, "lumenautotrader.link.far", config.range); return false; }
+        if (!within(t, pos.getX(), pos.getY(), pos.getZ())) { say(p, false, "lumenautotrader.link.far", config.range); return false; }
         return true;
     }
 
@@ -327,7 +367,10 @@ public final class AutoTrader implements ModInitializer {
         t.owner = old != null && old.owner != null ? old.owner : p.getUUID().toString();
         t.ownerName = old != null && old.ownerName != null ? old.ownerName : p.getGameProfile().name();
         t.filter = old == null ? null : old.filter;
-        if (old != null) { t.intervalSeconds = old.intervalSeconds; t.tradesPerCycle = old.tradesPerCycle; }
+        if (old != null) {
+            t.intervalSeconds = old.intervalSeconds; t.tradesPerCycle = old.tradesPerCycle;
+            t.compress = old.compress; t.hasShulkers = old.hasShulkers; t.shX = old.shX; t.shY = old.shY; t.shZ = old.shZ;
+        }
         t.on = false;
         t.status = Trader.Status.OFF;
         store.put(t);
@@ -342,6 +385,13 @@ public final class AutoTrader implements ModInitializer {
         return Commands.literal(name)
                 .then(Commands.literal("link").executes(ctx -> startLink(ctx.getSource())))
                 .then(Commands.literal("cancel").executes(ctx -> cancel(ctx.getSource())))
+                .then(Commands.literal("add")
+                        .then(Commands.literal("input").executes(ctx -> startAdd(ctx.getSource(), "input")))
+                        .then(Commands.literal("output").executes(ctx -> startAdd(ctx.getSource(), "output")))
+                        .then(Commands.literal("shulkers").executes(ctx -> startAdd(ctx.getSource(), "shulkers"))))
+                .then(Commands.literal("clear")
+                        .then(Commands.literal("extras").executes(ctx -> clearExtras(ctx.getSource())))
+                        .then(Commands.literal("shulkers").executes(ctx -> clearShulkers(ctx.getSource()))))
                 .then(Commands.literal("list")
                         .executes(ctx -> list(ctx.getSource(), 1))
                         .then(Commands.argument("page", IntegerArgumentType.integer(1))
@@ -368,6 +418,9 @@ public final class AutoTrader implements ModInitializer {
                                         .executes(ctx -> tradeSet(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "number"),
                                                 BlockPosArgument.getBlockPos(ctx, "pos")))))))
                 .then(Commands.literal("set")
+                        .then(Commands.literal("compress")
+                                .then(Commands.argument("value", com.mojang.brigadier.arguments.BoolArgumentType.bool())
+                                        .executes(ctx -> setCompress(ctx.getSource(), com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "value")))))
                         .then(Commands.literal("interval")
                                 .then(Commands.literal("default").executes(ctx -> setInterval(ctx.getSource(), 0)))
                                 .then(Commands.argument("seconds", DoubleArgumentType.doubleArg(0.05, 3600))
@@ -416,6 +469,54 @@ public final class AutoTrader implements ModInitializer {
         s.expires = System.currentTimeMillis() + config.linkTimeoutSeconds * 1000L;
         SESSIONS.put(p.getUUID(), s);
         src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.link.start", config.linkTimeoutSeconds, CMD), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** Next right click on a chest adds it to the trader the player is looking at. */
+    private static int startAdd(CommandSourceStack src, String kind) {
+        Trader t = mine(src, null);
+        if (t == null) return 0;
+        ServerPlayer p = src.getPlayer();
+        Session s = new Session();
+        s.step = Step.ADD;
+        s.target = t;
+        s.addKind = kind;
+        s.expires = System.currentTimeMillis() + config.linkTimeoutSeconds * 1000L;
+        SESSIONS.put(p.getUUID(), s);
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.add.start." + kind, config.linkTimeoutSeconds), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int clearExtras(CommandSourceStack src) {
+        Trader t = mine(src, null);
+        if (t == null) return 0;
+        int n = (t.moreIn == null ? 0 : t.moreIn.size()) + (t.moreOut == null ? 0 : t.moreOut.size());
+        t.moreIn = new ArrayList<>();
+        t.moreOut = new ArrayList<>();
+        save();
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.add.cleared", n), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int clearShulkers(CommandSourceStack src) {
+        Trader t = mine(src, null);
+        if (t == null) return 0;
+        t.hasShulkers = false;
+        save();
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.add.shulkers_cleared"), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    public static void setCompressFor(Trader t, boolean on) {
+        t.compress = on;
+        save();
+    }
+
+    private static int setCompress(CommandSourceStack src, boolean on) {
+        Trader t = mine(src, null);
+        if (t == null) return 0;
+        setCompressFor(t, on);
+        src.sendSuccess(() -> Lang.msg(src, on ? "lumenautotrader.compress.on" : "lumenautotrader.compress.off"), false);
         return Command.SINGLE_SUCCESS;
     }
 
