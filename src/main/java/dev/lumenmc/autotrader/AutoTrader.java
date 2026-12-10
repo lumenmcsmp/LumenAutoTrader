@@ -476,24 +476,33 @@ public final class AutoTrader implements ModInitializer {
     private static int startAdd(CommandSourceStack src, String kind) {
         Trader t = mine(src, null);
         if (t == null) return 0;
-        ServerPlayer p = src.getPlayer();
+        startAdd(src.getPlayer(), t, kind);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** Starts the "click the chest to add" step for a trader the player manages (also used by the LumenUI panel). */
+    public static void startAdd(ServerPlayer p, Trader t, String kind) {
         Session s = new Session();
         s.step = Step.ADD;
         s.target = t;
         s.addKind = kind;
         s.expires = System.currentTimeMillis() + config.linkTimeoutSeconds * 1000L;
         SESSIONS.put(p.getUUID(), s);
-        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.add.start." + kind, config.linkTimeoutSeconds), false);
-        return Command.SINGLE_SUCCESS;
+        say(p, false, "lumenautotrader.add.start." + kind, config.linkTimeoutSeconds);
+    }
+
+    public static int clearExtrasOf(Trader t) {
+        int n = (t.moreIn == null ? 0 : t.moreIn.size()) + (t.moreOut == null ? 0 : t.moreOut.size());
+        t.moreIn = new ArrayList<>();
+        t.moreOut = new ArrayList<>();
+        save();
+        return n;
     }
 
     private static int clearExtras(CommandSourceStack src) {
         Trader t = mine(src, null);
         if (t == null) return 0;
-        int n = (t.moreIn == null ? 0 : t.moreIn.size()) + (t.moreOut == null ? 0 : t.moreOut.size());
-        t.moreIn = new ArrayList<>();
-        t.moreOut = new ArrayList<>();
-        save();
+        int n = clearExtrasOf(t);
         src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.add.cleared", n), false);
         return Command.SINGLE_SUCCESS;
     }

@@ -20,7 +20,7 @@ import java.util.Locale;
 /** The LumenUI panel of one auto-trader: switch, speed, and which offer to do. The server owns all state; every click is a request. */
 public final class PanelScreen extends Modal {
     private static final int WIDTH = 270;
-    private static final int PER_PAGE = 5;
+    private static final int PER_PAGE = 4;
     private static final double[] SECONDS = {0.5, 1, 2, 3, 5, 10, 30, 60};
     private static final int[] TRADES = {1, 2, 4, 8, 16, 32, 64};
 
@@ -63,7 +63,7 @@ public final class PanelScreen extends Modal {
     @Override
     protected int contentHeight() {
         int bh = theme().buttonHeight();
-        return 30 + (bh + 4) * 3 + 14 + (bh + 2) * PER_PAGE + 4 + (bh + 4) * 2;
+        return 30 + (bh + 4) * 5 + 14 + (bh + 2) * PER_PAGE + 4 + (bh + 4) * 2;
     }
 
     @Override
@@ -95,6 +95,16 @@ public final class PanelScreen extends Modal {
         Button pack = addRenderableWidget(Button.builder(Component.translatable("lumenautotrader.panel.compress", yes),
                 b -> send(ActionPayload.COMPRESS, 0, data.compress() ? 0 : 1)).bounds(c.x(), y, c.w(), bh).build());
         pack.active = manage;
+        y += bh + 4;
+
+        // adding chests closes the panel: the player then right clicks the chest in the world
+        List<Rect> add1 = Row.split(new Rect(c.x(), y, c.w(), bh), 2, theme().gap());
+        addAdd(add1.get(0), y, bh, "lumenautotrader.panel.add_input", ActionPayload.ADD_INPUT, true, manage);
+        addAdd(add1.get(1), y, bh, "lumenautotrader.panel.add_output", ActionPayload.ADD_OUTPUT, true, manage);
+        y += bh + 4;
+        List<Rect> add2 = Row.split(new Rect(c.x(), y, c.w(), bh), 2, theme().gap());
+        addAdd(add2.get(0), y, bh, "lumenautotrader.panel.add_shulkers", ActionPayload.ADD_SHULKERS, true, manage);
+        addAdd(add2.get(1), y, bh, "lumenautotrader.panel.clear_extras", ActionPayload.CLEAR_EXTRAS, false, manage);
         y += bh + 4 + 14; // the label line is drawn in the render pass
 
         page = Math.max(0, Math.min(page, pages() - 1));
@@ -108,7 +118,7 @@ public final class PanelScreen extends Modal {
             addRenderableWidget(b);
             y += bh + 2;
         }
-        y = c.y() + 30 + (bh + 4) * 3 + 14 + (bh + 2) * PER_PAGE + 4;
+        y = c.y() + 30 + (bh + 4) * 5 + 14 + (bh + 2) * PER_PAGE + 4;
 
         List<Rect> nav = Row.split(new Rect(c.x(), y, c.w(), bh), 3, theme().gap());
         Button prev = addRenderableWidget(Button.builder(Component.literal("<"), b -> { page--; rebuildWidgets(); })
@@ -133,6 +143,14 @@ public final class PanelScreen extends Modal {
         remove.active = manage;
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> close())
                 .bounds(end.get(1).x(), y, end.get(1).w(), bh).build());
+    }
+
+    private void addAdd(Rect cell, int y, int bh, String key, int action, boolean closes, boolean manage) {
+        Button b = addRenderableWidget(Button.builder(Component.translatable(key), x -> {
+            send(action, 0, 0);
+            if (closes) minecraft.setScreenAndShow(null);
+        }).bounds(cell.x(), y, cell.w(), bh).build());
+        b.active = manage;
     }
 
     private Component own(boolean custom) {
@@ -183,7 +201,7 @@ public final class PanelScreen extends Modal {
         g.text(font, Component.translatable("lumenautotrader.panel.owner", data.owner().isEmpty() ? "?" : data.owner(), data.traded()), x, top + 11, palette().textMuted());
         g.text(font, Component.translatable("lumenautotrader.panel.chests", data.inChests(), data.outChests(),
                 Component.translatable(data.shulkers() ? "lumenautotrader.word.on" : "lumenautotrader.word.off")), x, top + 22, palette().textMuted());
-        int labelY = top + 30 + (bh + 4) * 3 + 2;
+        int labelY = top + 30 + (bh + 4) * 5 + 2;
         Component label = data.villagerFound() ? Component.translatable("lumenautotrader.panel.offers")
                 : Component.translatable("lumenautotrader.status.villager_missing");
         g.text(font, label, x, labelY, palette().textMuted());

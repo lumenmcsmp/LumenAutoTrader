@@ -22,7 +22,7 @@ Tip: use a villager that already has a profession and has been traded with (its 
 - **Shulker boxes:** `/lumenautotrader add shulkers` links a chest that holds **empty shulker boxes**. Emerald blocks are packed into one box at a time (a box is only ever filled, never emptied); when it is full it moves to the output chest. Without empty boxes the blocks just stay in the output. `/lumenautotrader clear shulkers` unlinks it.
 
 ## LumenUI panel (optional)
-Players who have the [LumenUI](https://github.com/lumenmcsmp/LumenUI) mod (0.4.0+) get a panel when they right click the lectern: power switch, seconds between cycles and trades per cycle (dropdowns), pack emeralds, which offer to do (with item icons), and unlink. The server checks ownership and distance on every click. Without LumenUI nothing changes: a plain click shows the status in the action bar and everything works with commands. `/lumenautotrader panel` opens it while looking at the lectern.
+Players who have the [LumenUI](https://github.com/lumenmcsmp/LumenUI) mod (0.4.0+) get a panel when they right click the lectern: power switch, seconds between cycles and trades per cycle (dropdowns), pack emeralds, add chests and shulker chest, which offer to do (with item icons), and unlink. The server checks ownership and distance on every click. Without LumenUI nothing changes: a plain click shows the status in the action bar and everything works with commands. `/lumenautotrader panel` opens it while looking at the lectern.
 
 ## Commands
 | Command | What it does |

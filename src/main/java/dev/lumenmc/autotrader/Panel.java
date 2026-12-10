@@ -72,6 +72,10 @@ public final class Panel {
                     t.tradesPerCycle = Math.max(0, Math.min(1000, a.integer()));
                     AutoTrader.save();
                 }
+                case ActionPayload.ADD_INPUT -> AutoTrader.startAdd(p, t, "input");
+                case ActionPayload.ADD_OUTPUT -> AutoTrader.startAdd(p, t, "output");
+                case ActionPayload.ADD_SHULKERS -> AutoTrader.startAdd(p, t, "shulkers");
+                case ActionPayload.CLEAR_EXTRAS -> AutoTrader.clearExtrasOf(t);
                 case ActionPayload.COMPRESS -> AutoTrader.setCompressFor(t, a.integer() != 0);
                 case ActionPayload.REMOVE -> {
                     AutoTrader.store().remove(t);

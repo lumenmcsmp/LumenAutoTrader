@@ -88,5 +88,9 @@
   "lumenautotrader.panel.chests": "Chests: %s in, %s out, shulkers: %s",
   "lumenautotrader.panel.every_label": "Every: ",
   "lumenautotrader.panel.per_label": "Trades: ",
-  "lumenautotrader.panel.pick": "Settings"
+  "lumenautotrader.panel.pick": "Settings",
+  "lumenautotrader.panel.add_input": "+ Input chest",
+  "lumenautotrader.panel.add_output": "+ Output chest",
+  "lumenautotrader.panel.add_shulkers": "Shulker chest",
+  "lumenautotrader.panel.clear_extras": "Remove extra chests"
 }

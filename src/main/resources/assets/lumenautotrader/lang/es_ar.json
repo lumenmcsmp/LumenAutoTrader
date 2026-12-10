@@ -88,5 +88,9 @@
   "lumenautotrader.panel.chests": "Cofres: %s entrada, %s salida, shulkers: %s",
   "lumenautotrader.panel.every_label": "Cada: ",
   "lumenautotrader.panel.per_label": "Trades: ",
-  "lumenautotrader.panel.pick": "Ajustes"
+  "lumenautotrader.panel.pick": "Ajustes",
+  "lumenautotrader.panel.add_input": "+ Cofre de entrada",
+  "lumenautotrader.panel.add_output": "+ Cofre de salida",
+  "lumenautotrader.panel.add_shulkers": "Cofre de shulkers",
+  "lumenautotrader.panel.clear_extras": "Quitar cofres extra"
 }

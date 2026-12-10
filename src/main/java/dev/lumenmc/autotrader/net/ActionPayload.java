@@ -19,7 +19,7 @@ public record ActionPayload(String dim, BlockPos pos, int action, double decimal
             },
             b -> new ActionPayload(b.readUtf(), b.readBlockPos(), b.readVarInt(), b.readDouble(), b.readVarInt()));
 
-    public static final int REFRESH = 0, TOGGLE = 1, TRADE = 2, INTERVAL = 3, TRADES = 4, REMOVE = 5, COMPRESS = 6;
+    public static final int REFRESH = 0, TOGGLE = 1, TRADE = 2, INTERVAL = 3, TRADES = 4, REMOVE = 5, COMPRESS = 6, ADD_INPUT = 7, ADD_OUTPUT = 8, ADD_SHULKERS = 9, CLEAR_EXTRAS = 10;
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
