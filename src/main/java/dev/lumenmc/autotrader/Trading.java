@@ -109,7 +109,8 @@ public final class Trading {
 
         int done = 0;
         Trader.Status why = Trader.Status.NO_OFFER;
-        while (done < cfg.tradesPerCycle) {
+        int limit = cfg.tradesPerCycle(t.tradesPerCycle);
+        while (done < limit) {
             Trader.Status s = tradeOnce(level, v, t, input, output, cfg);
             if (s == Trader.Status.TRADED) { done++; continue; }
             why = s;
@@ -139,7 +140,11 @@ public final class Trading {
         MerchantOffers offers = v.getOffers();
         boolean eligible = false;
         boolean blockedByOutput = false;
-        for (MerchantOffer offer : offers) {
+        int chosen = t.tradeIndex == null ? -2 : chosenOffer(offers, t);
+        if (chosen == -1) return Trader.Status.NO_OFFER;
+        for (int oi = 0; oi < offers.size(); oi++) {
+            if (chosen >= 0 && oi != chosen) continue;
+            MerchantOffer offer = offers.get(oi);
             if (offer.isOutOfStock()) continue;
             if (t.filter != null && !t.filter.equals(BuiltInRegistries.ITEM.getKey(offer.getResult().getItem()).toString())) continue;
             eligible = true;
@@ -171,6 +176,27 @@ public final class Trading {
         }
         if (blockedByOutput) return Trader.Status.OUTPUT_FULL;
         return eligible ? Trader.Status.NO_INPUT : Trader.Status.NO_OFFER;
+    }
+
+    /** The key of what an offer gives and asks, to recognise it again after the villager's list changes. */
+    public static String resultId(MerchantOffer o) {
+        return BuiltInRegistries.ITEM.getKey(o.getResult().getItem()).toString();
+    }
+
+    public static String costId(MerchantOffer o) {
+        return BuiltInRegistries.ITEM.getKey(o.getItemCostA().item().value()).toString();
+    }
+
+    /** Index of the offer the trader was set to: at its remembered position if it still looks the same, else wherever it moved to; -1 if gone. */
+    static int chosenOffer(MerchantOffers offers, Trader t) {
+        int i = t.tradeIndex;
+        if (i >= 0 && i < offers.size() && same(offers.get(i), t)) return i;
+        for (int k = 0; k < offers.size(); k++) if (same(offers.get(k), t)) return k;
+        return -1;
+    }
+
+    private static boolean same(MerchantOffer o, Trader t) {
+        return (t.tradeResult == null || t.tradeResult.equals(resultId(o))) && (t.tradeCost == null || t.tradeCost.equals(costId(o)));
     }
 
     /** True if both blocks are the same chest (the two halves of a double chest) or the same position. */

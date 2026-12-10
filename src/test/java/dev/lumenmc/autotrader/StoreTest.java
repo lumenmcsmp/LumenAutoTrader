@@ -62,9 +62,14 @@ class StoreTest {
 
     @Test
     void configIsClamped() {
-        Config c = Config.parse("{\"intervalTicks\":0,\"tradesPerCycle\":9999,\"range\":-5}");
-        assertEquals(1, c.intervalTicks);
+        Config c = Config.parse("{\"intervalSeconds\":0,\"tradesPerCycle\":9999,\"range\":-5}");
+        assertEquals(0.5, c.intervalSeconds);
         assertEquals(64, c.tradesPerCycle);
+        assertEquals(10, c.intervalTicks(0));
+        assertEquals(10, c.intervalTicks(0.1));
+        assertEquals(40, c.intervalTicks(2));
+        assertEquals(64, c.tradesPerCycle(9999));
+        assertEquals(3, c.tradesPerCycle(3));
         assertEquals(1, c.range);
         assertTrue(Config.parse("").enabled);
     }

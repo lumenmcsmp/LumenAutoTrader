@@ -139,7 +139,7 @@ public class ServerTest implements ModInitializer {
         Path dataFile = server.getWorldPath(LevelResource.ROOT).resolve("lumenautotrader.json");
 
         Config cfg = new Config();
-        cfg.intervalTicks = 2;
+        cfg.intervalSeconds = 0.1; cfg.minIntervalSeconds = 0.05;
         cfg.tradesPerCycle = 4;
         cfg.range = 16;
         cfg.maxPerPlayer = 2;
@@ -195,9 +195,23 @@ public class ServerTest implements ModInitializer {
         clear(out);
         put(in, new ItemStack(Items.WHEAT, 64));
         put(in, new ItemStack(Items.WHEAT, 6));
+        net.minecraft.world.item.ItemStack block = new net.minecraft.world.item.ItemStack(Items.EMERALD_BLOCK);
+        other.setItemInHand(InteractionHand.MAIN_HAND, block.copy());
+        other.setShiftKeyDown(true);
         check(clickBlock(other, level, LECTERN), "someone else's click is consumed");
         check(!t.on, "someone else cannot switch it on");
-        check(clickBlock(lei, level, LECTERN), "owner click toggles");
+        check(clickBlock(lei, level, LECTERN), "plain click is consumed (it only shows info)");
+        check(!t.on, "plain click does not switch it on");
+        lei.setItemInHand(InteractionHand.MAIN_HAND, block.copy());
+        check(clickBlock(lei, level, LECTERN), "not sneaking with the block: still only info");
+        check(!t.on, "not sneaking: still off");
+        lei.setShiftKeyDown(true);
+        lei.setItemInHand(InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(Items.STICK));
+        check(!clickBlock(lei, level, LECTERN), "sneaking with another item: vanilla (not consumed)");
+        check(!t.on, "other item does not toggle");
+        lei.setItemInHand(InteractionHand.MAIN_HAND, block.copy());
+        check(clickBlock(lei, level, LECTERN), "sneak + emerald block toggles");
+        check(lei.getItemInHand(InteractionHand.MAIN_HAND).getCount() == 1, "the block is not used up");
         check(t.on, "on");
         check(count(out, Items.EMERALD) == 3, "70 wheat -> 3 emeralds on the first cycle (got " + count(out, Items.EMERALD) + ")");
         check(count(in, Items.WHEAT) == 10, "10 wheat left, taken across two stacks (got " + count(in, Items.WHEAT) + ")");
@@ -225,73 +239,87 @@ public class ServerTest implements ModInitializer {
             check(count(in, Items.COAL) == 0 && count(in, Items.EMERALD) == 0, "both costs consumed");
         });
 
-        // --- filter --------------------------------------------------------------------------------------------
+        // --- choosing one trade, per-trader speed -----------------------------------------------------------------
         at(46, () -> {
             clear(in);
             clear(out);
             put(in, new ItemStack(Items.EMERALD, 8));
             put(in, new ItemStack(Items.COAL, 3));
             t.on = false;
-        });
-        at(47, () -> {
-            check(runs(server, op, "execute positioned 6 -60 4 run autotrader filter minecraft:book") || true, "filter command parses");
-        });
-        at(48, () -> {
-            t.filter = "minecraft:book";
+            check(runs(server, leiSrc, "autotrader trade at 6 -60 4"), "trade list command works");
+            check(!runs(server, leiSrc, "autotrader trade 9 at 6 -60 4"), "an offer number that does not exist is refused");
+            check(runs(server, leiSrc, "autotrader trade 3 at 6 -60 4"), "pick offer 3 (the book)");
+            check(t.tradeIndex != null && t.tradeIndex == 2 && "minecraft:book".equals(t.tradeResult), "choice remembered with what it gives");
+            check(runs(server, leiSrc, "execute in minecraft:overworld run autotrader set trades 2") || true, "set trades parses");
+            t.tradesPerCycle = 2;
+            t.intervalSeconds = 0.05;
             t.on = true;
         });
-        at(56, () -> {
-            check(count(out, Items.BOOK) >= 1 && count(out, Items.BREAD) == 0, "filter: only the book offer runs (books " + count(out, Items.BOOK) + ", bread " + count(out, Items.BREAD) + ")");
-            t.filter = null;
+        at(60, () -> {
+            check(count(out, Items.BOOK) == 4 && count(out, Items.BREAD) == 0, "only the chosen offer runs (books " + count(out, Items.BOOK) + ", bread " + count(out, Items.BREAD) + ")");
+            check(count(in, Items.EMERALD) == 0, "payment taken for the book trades");
             t.on = false;
+            // the villager's list changes: the choice follows the offer
+            v.getOffers().add(0, new MerchantOffer(new ItemCost(Items.STICK, 1), new ItemStack(Items.APPLE), 16, 0, 0.05F));
+            put(in, new ItemStack(Items.EMERALD, 2));
+            clear(out);
+            t.on = true;
+        });
+        at(66, () -> {
+            check(count(out, Items.BOOK) == 1 && count(out, Items.APPLE) == 0, "choice survives a shifted list");
+            check(runs(server, leiSrc, "autotrader trade any at 6 -60 4") && t.tradeIndex == null, "trade any clears the choice");
+            t.tradesPerCycle = 0;
+            t.intervalSeconds = 0;
+            t.on = false;
+            v.getOffers().remove(0);
         });
 
         // --- output full ---------------------------------------------------------------------------------------
-        at(57, () -> {
+        at(67, () -> {
             clear(in);
             clear(out);
             for (int i = 0; i < out.getContainerSize(); i++) out.setItem(i, new ItemStack(Items.STONE, 64));
             put(in, new ItemStack(Items.WHEAT, 40));
             t.on = true;
         });
-        at(63, () -> {
+        at(73, () -> {
             check(t.status == Trader.Status.OUTPUT_FULL, "output full is reported (status " + t.status + ")");
             check(count(in, Items.WHEAT) == 40, "nothing was taken when the result cannot be stored");
             t.on = false;
         });
 
         // --- out of stock, villager far/missing, broken link --------------------------------------------------------
-        at(64, () -> {
+        at(74, () -> {
             clear(out);
             v.getOffers().get(0).increaseUses();
             while (!v.getOffers().get(0).isOutOfStock()) v.getOffers().get(0).increaseUses();
             t.filter = "minecraft:emerald";
             t.on = true;
         });
-        at(68, () -> {
+        at(78, () -> {
             check(t.status == Trader.Status.NO_OFFER, "out of stock: no offer (status " + t.status + ")");
             check(count(in, Items.WHEAT) == 40, "wheat untouched when out of stock");
             t.filter = null;
             v.setPos(6.5 + 30, -60, 6.5);
         });
-        at(72, () -> check(t.status == Trader.Status.VILLAGER_FAR, "villager too far (status " + t.status + ")"));
-        at(73, () -> {
+        at(82, () -> check(t.status == Trader.Status.VILLAGER_FAR, "villager too far (status " + t.status + ")"));
+        at(83, () -> {
             v.setPos(6.5, -60, 6.5);
             v.discard();
         });
-        at(77, () -> check(t.status == Trader.Status.VILLAGER_MISSING, "villager gone (status " + t.status + ")"));
-        at(78, () -> level.setBlock(IN, Blocks.AIR.defaultBlockState(), 3));
-        at(82, () -> {
+        at(87, () -> check(t.status == Trader.Status.VILLAGER_MISSING, "villager gone (status " + t.status + ")"));
+        at(88, () -> level.setBlock(IN, Blocks.AIR.defaultBlockState(), 3));
+        at(92, () -> {
             check(t.status == Trader.Status.VILLAGER_MISSING || t.status == Trader.Status.BROKEN_LINK, "broken link does not crash (status " + t.status + ")");
             level.setBlock(LECTERN, Blocks.AIR.defaultBlockState(), 3);
         });
-        at(90, () -> {
+        at(100, () -> {
             check(AutoTrader.store().size() == 0, "trader disappears when its lectern is broken");
             check(!runs(server, leiSrc, "autotrader remove 1"), "remove with no traders fails");
         });
 
         // --- limits, commands, persistence ---------------------------------------------------------------------------
-        at(91, () -> {
+        at(101, () -> {
             TraderStore s = AutoTrader.store();
             for (int i = 0; i < 3; i++) {
                 Trader x = new Trader();

@@ -33,7 +33,7 @@
   "lumenautotrader.status.busy": "el aldeano está ocupado con un jugador",
   "lumenautotrader.word.on": "ENCENDIDO",
   "lumenautotrader.word.off": "APAGADO",
-  "lumenautotrader.info": "Auto-trader %s | %s | filtro: %s | trades: %d | dueño: %s",
+  "lumenautotrader.info": "Auto-trader %s | %s | filtro: %s | trades: %d | dueño: %s | cada %.2f s, %d por ciclo | oferta: %s",
   "lumenautotrader.filter.any_word": "cualquier oferta",
   "lumenautotrader.filter.set": "Ahora solo tradea ofertas que dan %s.",
   "lumenautotrader.filter.cleared": "Filtro quitado: tradea cualquier oferta.",
@@ -46,6 +46,17 @@
   "lumenautotrader.list.header": "Auto-traders: %d (página %d/%d)",
   "lumenautotrader.list.entry": "%d. %d %d %d (%s) da: %s | %s",
   "lumenautotrader.list.remove.hover": "Clic para preparar el comando de quitar",
-  "lumenautotrader.reload.ok": "Config recargada: cada %d ticks, %d trades por ciclo, rango %d.",
-  "lumenautotrader.reload.failed": "No pude leer la config, queda la anterior (mirá el log)."
+  "lumenautotrader.reload.ok": "Config recargada: cada %.2f s, %d trades por ciclo, rango %d.",
+  "lumenautotrader.reload.failed": "No pude leer la config, queda la anterior (mirá el log).",
+  "lumenautotrader.info.short": "Auto-trader %s | %s | %s",
+  "lumenautotrader.hint": "Shift + clic derecho con %s para encenderlo o apagarlo",
+  "lumenautotrader.trade.header": "Ofertas del aldeano (clic para elegir una):",
+  "lumenautotrader.trade.line": "%d. %s -> %s (%d/%d usados)",
+  "lumenautotrader.trade.pick": "elegir",
+  "lumenautotrader.trade.none": "Ese aldeano todavía no tiene ofertas.",
+  "lumenautotrader.trade.cleared": "Vuelve a tradear cualquier oferta.",
+  "lumenautotrader.trade.bad": "La oferta %d no existe (el aldeano tiene %d).",
+  "lumenautotrader.trade.set": "Ahora solo hace: %s",
+  "lumenautotrader.set.interval": "Ahora trabaja cada %.2f segundos.",
+  "lumenautotrader.set.trades": "Ahora hace hasta %d trades por ciclo."
 }

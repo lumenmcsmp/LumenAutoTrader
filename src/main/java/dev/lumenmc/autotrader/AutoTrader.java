@@ -1,6 +1,7 @@
 package dev.lumenmc.autotrader;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.api.ModInitializer;
@@ -81,8 +82,8 @@ public final class AutoTrader implements ModInitializer {
     public void onInitialize() {
         configFile = FabricLoader.getInstance().getConfigDir().resolve("lumenautotrader.json");
         config = Config.load(configFile, config);
-        LOGGER.info("Auto-traders work every {} ticks, up to {} trades per cycle (enabled={})",
-                config.intervalTicks, config.tradesPerCycle, config.enabled);
+        LOGGER.info("Auto-traders work every {} s, up to {} trades per cycle (enabled={})",
+                config.intervalSeconds, config.tradesPerCycle, config.enabled);
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             dataFile = server.getWorldPath(LevelResource.ROOT).resolve("lumenautotrader.json");
@@ -116,9 +117,11 @@ public final class AutoTrader implements ModInitializer {
         if (!c.enabled || n == 0) return;
         List<Trader> dead = null;
         for (int i = 0; i < n; i++) {
-            if ((now + i) % c.intervalTicks != 0) continue;
             Trader t = store.get(i);
             if (!t.on) continue;
+            if (t.nextRun == 0) t.nextRun = now + (i % Math.max(1, c.intervalTicks(t.intervalSeconds)));
+            if (now < t.nextRun) continue;
+            t.nextRun = now + c.intervalTicks(t.intervalSeconds);
             ServerLevel level = level(server, t.dim);
             if (level == null) { t.status = Trader.Status.UNLOADED; continue; }
             BlockPos lectern = new BlockPos(t.x, t.y, t.z);
@@ -201,15 +204,33 @@ public final class AutoTrader implements ModInitializer {
         if (!Trading.isLectern(level, pos)) return InteractionResult.PASS;
         Trader t = store.find(dimOf(level), pos.getX(), pos.getY(), pos.getZ());
         if (t == null) return InteractionResult.PASS;
-        // Sneaking with something in hand keeps vanilla behaviour, so blocks can still be placed against the lectern.
-        if (p.isSecondaryUseActive() && !p.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
+        boolean holdsToggle = isToggleItem(p.getItemInHand(hand));
+        // Sneaking with anything else in hand keeps vanilla behaviour, so blocks can still be placed against the lectern.
+        if (p.isSecondaryUseActive() && !holdsToggle && !p.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.SUCCESS_SERVER;
+        if (!(p.isSecondaryUseActive() && holdsToggle)) {
+            // Plain click: just show what it is doing.
+            say(p, true, "lumenautotrader.info.short", Lang.tr(p.clientInformation().language(), t.on ? "lumenautotrader.word.on" : "lumenautotrader.word.off"),
+                    statusText(p, t), Lang.tr(p.clientInformation().language(), "lumenautotrader.hint", itemName(config.toggleItem)));
+            return InteractionResult.SUCCESS_SERVER;
+        }
         if (!canManage(p, t)) {
             say(p, true, "lumenautotrader.toggle.not_yours", t.ownerName == null ? "?" : t.ownerName);
             return InteractionResult.SUCCESS_SERVER;
         }
-        t.on = !t.on;
+        setOn(p, level, t, !t.on);
+        return InteractionResult.SUCCESS_SERVER;
+    }
+
+    private static boolean isToggleItem(net.minecraft.world.item.ItemStack stack) {
+        return !stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(config.toggleItem);
+    }
+
+    /** Switches a trader on or off and tells the player. Used by the lectern click and the LumenUI panel. */
+    public static void setOn(ServerPlayer p, ServerLevel level, Trader t, boolean on) {
+        t.on = on;
         if (t.on) {
+            t.nextRun = level.getServer().getTickCount() + config.intervalTicks(t.intervalSeconds);
             t.status = Trading.work(level, t, config);
             say(p, true, "lumenautotrader.toggle.on", statusText(p, t));
         } else {
@@ -217,7 +238,6 @@ public final class AutoTrader implements ModInitializer {
             say(p, true, "lumenautotrader.toggle.off");
         }
         save();
-        return InteractionResult.SUCCESS_SERVER;
     }
 
     private static InteractionResult onUseEntity(ServerPlayer p, InteractionHand hand, net.minecraft.world.entity.Entity entity) {
@@ -316,6 +336,27 @@ public final class AutoTrader implements ModInitializer {
                         .then(Commands.literal("at")
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                         .executes(ctx -> removeAt(ctx.getSource(), BlockPosArgument.getBlockPos(ctx, "pos"))))))
+                .then(Commands.literal("trade")
+                        .executes(ctx -> tradeList(ctx.getSource(), null))
+                        .then(Commands.literal("at").then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                .executes(ctx -> tradeList(ctx.getSource(), BlockPosArgument.getBlockPos(ctx, "pos")))))
+                        .then(Commands.literal("any").executes(ctx -> tradeSet(ctx.getSource(), 0, null))
+                                .then(Commands.literal("at").then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .executes(ctx -> tradeSet(ctx.getSource(), 0, BlockPosArgument.getBlockPos(ctx, "pos"))))))
+                        .then(Commands.argument("number", IntegerArgumentType.integer(1))
+                                .executes(ctx -> tradeSet(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "number"), null))
+                                .then(Commands.literal("at").then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .executes(ctx -> tradeSet(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "number"),
+                                                BlockPosArgument.getBlockPos(ctx, "pos")))))))
+                .then(Commands.literal("set")
+                        .then(Commands.literal("interval")
+                                .then(Commands.literal("default").executes(ctx -> setInterval(ctx.getSource(), 0)))
+                                .then(Commands.argument("seconds", DoubleArgumentType.doubleArg(0.05, 3600))
+                                        .executes(ctx -> setInterval(ctx.getSource(), DoubleArgumentType.getDouble(ctx, "seconds")))))
+                        .then(Commands.literal("trades")
+                                .then(Commands.literal("default").executes(ctx -> setTrades(ctx.getSource(), 0)))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 1000))
+                                        .executes(ctx -> setTrades(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "count"))))))
                 .then(Commands.literal("filter")
                         .then(Commands.literal("any").executes(ctx -> filter(ctx.getSource(), null)))
                         .then(Commands.argument("item", IdentifierArgument.id())
@@ -378,6 +419,88 @@ public final class AutoTrader implements ModInitializer {
         return store.find(dimOf(src.getLevel()), pos.getX(), pos.getY(), pos.getZ());
     }
 
+    /** The trader the player is looking at, or null after telling them why not (or not yours). */
+    private static Trader mine(CommandSourceStack src, BlockPos at) {
+        Trader t;
+        if (at != null) t = store.find(dimOf(src.getLevel()), at.getX(), at.getY(), at.getZ());
+        else t = lookedTrader(src);
+        if (t == null) { src.sendFailure(Lang.msg(src, "lumenautotrader.look.none")); return null; }
+        ServerPlayer p = src.getPlayer();
+        if (p != null && !canManage(p, t)) { src.sendFailure(Lang.msg(src, "lumenautotrader.toggle.not_yours", t.ownerName)); return null; }
+        return t;
+    }
+
+    private static String offerLine(String l, int number, net.minecraft.world.item.trading.MerchantOffer o) {
+        var a = o.getCostA();
+        var b = o.getCostB();
+        String cost = a.getCount() + " " + a.getHoverName().getString() + (b.isEmpty() ? "" : " + " + b.getCount() + " " + b.getHoverName().getString());
+        var r = o.getResult();
+        return Lang.tr(l, "lumenautotrader.trade.line", number, cost, r.getCount() + " " + r.getHoverName().getString(), o.getUses(), o.getMaxUses());
+    }
+
+    private static int tradeList(CommandSourceStack src, BlockPos at) {
+        Trader t = mine(src, at);
+        if (t == null) return 0;
+        var v = Trading.villager(src.getLevel(), t);
+        if (v == null) { src.sendFailure(Lang.msg(src, "lumenautotrader.status.villager_missing")); return 0; }
+        String l = lang(src);
+        var offers = v.getOffers();
+        if (offers.isEmpty()) { src.sendFailure(Lang.msg(src, "lumenautotrader.trade.none")); return 0; }
+        int current = t.tradeIndex == null ? -2 : Trading.chosenOffer(offers, t);
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.trade.header"), false);
+        for (int i = 0; i < offers.size(); i++) {
+            String line = (i == current ? "> " : "  ") + offerLine(l, i + 1, offers.get(i));
+            String cmd = "/execute in " + t.dim + " run " + CMD + " trade " + (i + 1) + " at " + t.x + " " + t.y + " " + t.z;
+            MutableComponent pick = Component.literal(" [" + Lang.tr(l, "lumenautotrader.trade.pick") + "]").withStyle(Style.EMPTY
+                    .withColor(0x55FF55).withClickEvent(new ClickEvent.RunCommand(cmd)));
+            src.sendSuccess(() -> Component.literal(line).append(pick), false);
+        }
+        return offers.size();
+    }
+
+    /** number 1.. picks that offer of the villager; 0 = any offer. */
+    private static int tradeSet(CommandSourceStack src, int number, BlockPos at) {
+        Trader t = mine(src, at);
+        if (t == null) return 0;
+        if (number == 0) {
+            t.tradeIndex = null; t.tradeResult = null; t.tradeCost = null;
+            save();
+            src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.trade.cleared"), false);
+            return Command.SINGLE_SUCCESS;
+        }
+        var v = Trading.villager(src.getLevel(), t);
+        if (v == null) { src.sendFailure(Lang.msg(src, "lumenautotrader.status.villager_missing")); return 0; }
+        var offers = v.getOffers();
+        if (number > offers.size()) { src.sendFailure(Lang.msg(src, "lumenautotrader.trade.bad", number, offers.size())); return 0; }
+        var o = offers.get(number - 1);
+        t.tradeIndex = number - 1;
+        t.tradeResult = Trading.resultId(o);
+        t.tradeCost = Trading.costId(o);
+        save();
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.trade.set", offerLine(lang(src), number, o)), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setInterval(CommandSourceStack src, double seconds) {
+        Trader t = mine(src, null);
+        if (t == null) return 0;
+        t.intervalSeconds = seconds;
+        save();
+        double eff = config.intervalTicks(seconds) / 20.0;
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.set.interval", eff), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setTrades(CommandSourceStack src, int count) {
+        Trader t = mine(src, null);
+        if (t == null) return 0;
+        t.tradesPerCycle = count;
+        save();
+        int eff = config.tradesPerCycle(count);
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.set.trades", eff), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
     private static int info(CommandSourceStack src) {
         Trader t = lookedTrader(src);
         if (t == null) { src.sendFailure(Lang.msg(src, "lumenautotrader.look.none")); return 0; }
@@ -385,8 +508,10 @@ public final class AutoTrader implements ModInitializer {
         String filter = t.filter == null ? Lang.tr(l, "lumenautotrader.filter.any_word") : itemName(t.filter);
         String on = Lang.tr(l, t.on ? "lumenautotrader.word.on" : "lumenautotrader.word.off");
         String st = Lang.tr(l, "lumenautotrader.status." + t.status.name().toLowerCase());
+        double sec = config.intervalTicks(t.intervalSeconds) / 20.0;
+        String trade = t.tradeIndex == null ? Lang.tr(l, "lumenautotrader.filter.any_word") : "#" + (t.tradeIndex + 1) + " " + itemName(t.tradeResult);
         src.sendSuccess(() -> Component.literal(Lang.tr(l, "lumenautotrader.info", on, st, filter, t.traded,
-                t.ownerName == null ? "?" : t.ownerName)), false);
+                t.ownerName == null ? "?" : t.ownerName, sec, config.tradesPerCycle(t.tradesPerCycle), trade)), false);
         return Command.SINGLE_SUCCESS;
     }
 
@@ -437,7 +562,7 @@ public final class AutoTrader implements ModInitializer {
         Config previous = config;
         config = Config.load(configFile, previous);
         if (config == previous) { src.sendFailure(Lang.msg(src, "lumenautotrader.reload.failed")); return 0; }
-        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.reload.ok", config.intervalTicks, config.tradesPerCycle, config.range), true);
+        src.sendSuccess(() -> Lang.msg(src, "lumenautotrader.reload.ok", config.intervalSeconds, config.tradesPerCycle, config.range), true);
         return Command.SINGLE_SUCCESS;
     }
 

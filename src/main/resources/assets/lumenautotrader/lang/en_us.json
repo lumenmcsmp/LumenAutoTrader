@@ -33,7 +33,7 @@
   "lumenautotrader.status.busy": "villager is busy with a player",
   "lumenautotrader.word.on": "ON",
   "lumenautotrader.word.off": "OFF",
-  "lumenautotrader.info": "Auto-trader %s | %s | filter: %s | trades: %d | owner: %s",
+  "lumenautotrader.info": "Auto-trader %s | %s | filter: %s | trades: %d | owner: %s | every %.2f s, %d per cycle | offer: %s",
   "lumenautotrader.filter.any_word": "any offer",
   "lumenautotrader.filter.set": "Now it only trades offers that give %s.",
   "lumenautotrader.filter.cleared": "Filter cleared: it trades any offer.",
@@ -46,6 +46,17 @@
   "lumenautotrader.list.header": "Auto-traders: %d (page %d/%d)",
   "lumenautotrader.list.entry": "%d. %d %d %d (%s) gives: %s | %s",
   "lumenautotrader.list.remove.hover": "Click to prepare the removal command",
-  "lumenautotrader.reload.ok": "Config reloaded: every %d ticks, %d trades per cycle, range %d.",
-  "lumenautotrader.reload.failed": "Could not read the config, keeping the previous one (see the log)."
+  "lumenautotrader.reload.ok": "Config reloaded: every %.2f s, %d trades per cycle, range %d.",
+  "lumenautotrader.reload.failed": "Could not read the config, keeping the previous one (see the log).",
+  "lumenautotrader.info.short": "Auto-trader %s | %s | %s",
+  "lumenautotrader.hint": "Sneak + right click with %s to switch it on or off",
+  "lumenautotrader.trade.header": "Villager offers (click to pick one):",
+  "lumenautotrader.trade.line": "%d. %s -> %s (%d/%d used)",
+  "lumenautotrader.trade.pick": "pick",
+  "lumenautotrader.trade.none": "That villager has no offers yet.",
+  "lumenautotrader.trade.cleared": "It trades any offer again.",
+  "lumenautotrader.trade.bad": "Offer %d does not exist (the villager has %d).",
+  "lumenautotrader.trade.set": "Now it only does: %s",
+  "lumenautotrader.set.interval": "It now works every %.2f seconds.",
+  "lumenautotrader.set.trades": "It now does up to %d trades per cycle."
 }
