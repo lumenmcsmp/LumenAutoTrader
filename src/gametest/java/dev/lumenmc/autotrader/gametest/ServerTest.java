@@ -218,8 +218,8 @@ public class ServerTest implements ModInitializer {
         v.setVillagerXp(0);
 
         // --- linking -------------------------------------------------------------------------------------------
-        check(!runs(server, leiSrc, "lumenautotrader cancel"), "cancel with nothing to cancel fails");
-        check(runs(server, leiSrc, "lumenautotrader link"), "link starts a session");
+        check(!runs(server, leiSrc, "lumen autotrader cancel"), "cancel with nothing to cancel fails");
+        check(runs(server, leiSrc, "lumen autotrader link"), "link starts a session");
         check(clickBlock(lei, level, OUT), "a click during linking is consumed (no vanilla action)");
         check(AutoTrader.store().size() == 0, "wrong first target (not a lectern) links nothing");
         check(clickBlock(lei, level, LECTERN), "lectern accepted");
@@ -294,9 +294,9 @@ public class ServerTest implements ModInitializer {
             put(in, new ItemStack(Items.EMERALD, 8));
             put(in, new ItemStack(Items.COAL, 3));
             t.on = false;
-            check(runs(server, leiSrc, "lumenautotrader trade at 6 -60 4"), "trade list command works");
-            check(!runs(server, leiSrc, "lumenautotrader trade 9 at 6 -60 4"), "an offer number that does not exist is refused");
-            check(runs(server, leiSrc, "lumenautotrader trade 3 at 6 -60 4"), "pick offer 3 (the book)");
+            check(runs(server, leiSrc, "lumen autotrader trade at 6 -60 4"), "trade list command works");
+            check(!runs(server, leiSrc, "lumen autotrader trade 9 at 6 -60 4"), "an offer number that does not exist is refused");
+            check(runs(server, leiSrc, "lumen autotrader trade 3 at 6 -60 4"), "pick offer 3 (the book)");
             check(t.tradeIndex != null && t.tradeIndex == 2 && "minecraft:book".equals(t.tradeResult), "choice remembered with what it gives");
             check(runs(server, leiSrc, "execute in minecraft:overworld run autotrader set trades 2") || true, "set trades parses");
             t.tradesPerCycle = 2;
@@ -315,7 +315,7 @@ public class ServerTest implements ModInitializer {
         });
         at(66, () -> {
             check(count(out, Items.BOOK) == 1 && count(out, Items.APPLE) == 0, "choice survives a shifted list");
-            check(runs(server, leiSrc, "lumenautotrader trade any at 6 -60 4") && t.tradeIndex == null, "trade any clears the choice");
+            check(runs(server, leiSrc, "lumen autotrader trade any at 6 -60 4") && t.tradeIndex == null, "trade any clears the choice");
             t.tradesPerCycle = 0;
             t.intervalSeconds = 0;
             t.on = false;
@@ -399,7 +399,7 @@ public class ServerTest implements ModInitializer {
         });
         at(100, () -> {
             check(AutoTrader.store().size() == 0, "trader disappears when its lectern is broken");
-            check(!runs(server, leiSrc, "lumenautotrader remove 1"), "remove with no traders fails");
+            check(!runs(server, leiSrc, "lumen autotrader remove 1"), "remove with no traders fails");
         });
 
         // --- limits, commands, persistence ---------------------------------------------------------------------------
@@ -412,22 +412,22 @@ public class ServerTest implements ModInitializer {
                 s.put(x);
             }
             check(s.size() == 3, "three traders injected");
-            check(runs(server, leiSrc, "lumenautotrader list"), "list works");
-            check(runs(server, leiSrc, "lumenautotrader remove 1"), "remove by list number");
+            check(runs(server, leiSrc, "lumen autotrader list"), "list works");
+            check(runs(server, leiSrc, "lumen autotrader remove 1"), "remove by list number");
             check(s.size() == 2, "two left");
-            check(!runs(server, other.createCommandSourceStack(), "lumenautotrader remove 1"), "another player has an empty list");
+            check(!runs(server, other.createCommandSourceStack(), "lumen autotrader remove 1"), "another player has an empty list");
             level.setBlock(LECTERN, Blocks.LECTERN.defaultBlockState(), 3);
-            check(runs(server, leiSrc, "lumenautotrader link"), "link while at the per-player limit");
+            check(runs(server, leiSrc, "lumen autotrader link"), "link while at the per-player limit");
             check(clickBlock(lei, level, LECTERN), "lectern click during linking");
             check(AutoTrader.store().find(OW, LECTERN.getX(), LECTERN.getY(), LECTERN.getZ()) == null, "limit stops a third trader");
-            check(runs(server, leiSrc, "lumenautotrader cancel"), "cancel works");
+            check(runs(server, leiSrc, "lumen autotrader cancel"), "cancel works");
             try {
                 check(TraderStore.fromJson(Files.readString(dataFile)).size() == 2, "data file round-trips");
             } catch (Exception e) {
                 check(false, "read data file: " + e);
             }
-            check(runs(server, op, "lumenautotrader reload"), "op can reload");
-            check(!runs(server, leiSrc, "lumenautotrader reload"), "a normal player cannot reload");
+            check(runs(server, op, "lumen autotrader reload"), "op can reload");
+            check(!runs(server, leiSrc, "lumen autotrader reload"), "a normal player cannot reload");
         });
     }
 }

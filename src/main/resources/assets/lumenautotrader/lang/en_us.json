@@ -5,7 +5,7 @@
   "lumenautotrader.link.output_ok": "Output chest set. Last one: right click the villager.",
   "lumenautotrader.link.done": "Linked! Right click the lectern to switch it on or off.",
   "lumenautotrader.link.cancelled": "Linking cancelled.",
-  "lumenautotrader.link.expired": "Linking expired, nothing was changed. Start again with /lumenautotrader link.",
+  "lumenautotrader.link.expired": "Linking expired, nothing was changed. Start again with /lumen autotrader link.",
   "lumenautotrader.link.none": "You are not linking anything.",
   "lumenautotrader.link.not_lectern": "That is not a lectern. Right click the lectern first.",
   "lumenautotrader.link.not_container": "That block has no inventory. Use a chest, barrel or similar.",

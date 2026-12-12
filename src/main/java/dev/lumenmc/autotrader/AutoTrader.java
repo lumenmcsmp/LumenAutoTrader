@@ -58,7 +58,9 @@ import java.util.UUID;
  */
 public final class AutoTrader implements ModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger("lumenautotrader");
-    private static final String CMD = "lumenautotrader";
+    /** The command as players type it (used in messages). */
+    private static final String CMD = "lumen autotrader";
+    private static final String AREA = "autotrader";
     private static final int PAGE = 8;
     private static final double REACH = 6.0;
 
@@ -118,7 +120,7 @@ public final class AutoTrader implements ModInitializer {
             return onUseEntity(sp, hand, entity);
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, ctx, selection) -> {
-            dispatcher.register(root(CMD));
+            dispatcher.register(net.minecraft.commands.Commands.literal("lumen").then(root(AREA)));
         });
     }
 

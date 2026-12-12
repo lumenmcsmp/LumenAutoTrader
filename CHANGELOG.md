@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0
+- Commands: everything the mod offers now hangs from the single `/lumen` root (see the table in LumenMC `docs/COMANDOS.md`). The old `/lumen*` roots are gone, with no aliases.
+
 ## 1.2.0
 - Several input and output chests per trader (`/lumenautotrader add input|output`), emerald packing (`set compress`) and shulker boxes taken from their own chest (`add shulkers`). Old saved traders load unchanged.
 - LumenUI panel: speed and trades are dropdowns instead of cycling buttons; new "pack emeralds" switch and a chest summary. The panel channels are now `panel_v2`/`action_v2`: install LumenUI/AutoTrader of the same version on both sides.

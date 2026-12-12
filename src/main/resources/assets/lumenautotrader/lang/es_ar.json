@@ -5,7 +5,7 @@
   "lumenautotrader.link.output_ok": "Cofre de salida listo. Último: clic derecho al aldeano.",
   "lumenautotrader.link.done": "¡Vinculado! Clic derecho al atril para encenderlo o apagarlo.",
   "lumenautotrader.link.cancelled": "Vinculación cancelada.",
-  "lumenautotrader.link.expired": "Se acabó el tiempo, no se cambió nada. Empezá de nuevo con /lumenautotrader link.",
+  "lumenautotrader.link.expired": "Se acabó el tiempo, no se cambió nada. Empezá de nuevo con /lumen autotrader link.",
   "lumenautotrader.link.none": "No estás vinculando nada.",
   "lumenautotrader.link.not_lectern": "Eso no es un atril. Primero clic derecho al atril.",
   "lumenautotrader.link.not_container": "Ese bloque no tiene inventario. Usá un cofre, barril o similar.",
